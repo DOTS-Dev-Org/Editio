@@ -947,7 +947,7 @@
     "enabled": true
   },
   {
-    "id": "/cplusplus/draft",
+    "id": "/isocpp/CppCoreGuidelines",
     "name": "C++",
     "aliases": [
       "c++",
@@ -957,22 +957,21 @@
       "iso c++",
       "wg21"
     ],
-    "repo": "cplusplus/draft",
+    "repo": "isocpp/CppCoreGuidelines",
     "docsPath": "",
     "include": [
-      "**/*.md"
+      "CppCoreGuidelines.md"
     ],
     "exclude": [],
-    "license": "NOASSERTION",
+    "license": "Standard C++ Foundation grant (permissive, no SPDX id)",
     "versionSource": {
-      "type": "github-tags",
-      "package": "cplusplus/draft"
+      "type": "static"
     },
-    "homepage": "https://eel.is/c++draft/",
-    "urlTemplate": "https://eel.is/c++draft/{page}",
+    "homepage": "https://isocpp.github.io/CppCoreGuidelines/",
+    "urlTemplate": "https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines",
     "maxFiles": 300,
-    "notes": "No usable docs source. cplusplus/draft is LaTeX only (source/*.tex) and has no LICENSE file (API license=null, zero license/copyright files in tree), so there is no redistribution grant; cppreference.com is CC-BY-SA and must not be mirrored. Verified 2026-11-21 (default branch main, tags n5054...). Serve as link-only until a first-party, permissively licensed Markdown source exists.",
-    "enabled": false,
+    "notes": "Official C++ Core Guidelines (Standard C++ Foundation). The ISO language reference (cplusplus/draft) is LaTeX and has no license file, so it is not mirrored.",
+    "enabled": true,
     "popularity": 84
   },
   {

@@ -4,9 +4,12 @@ Context7 tarzı, **sürüm farkındalıklı** doküman servisi. Skill + CLI kull
 indeks ve arama arka planda (Cloudflare Worker + D1 FTS5).
 
 - API: <https://docs7-api.dotsyazilim1.workers.dev>
-- Kapsam: **48 kütüphane / 50 istek** (2 kaynak resmî markdown yayınlamıyor)
+- Kapsam: **49 kütüphane / 50 istek** · 72.288 section · 80 MB metin
+- Atlanan: **Assembly** — hiçbir mimari için resmî + lisanslı doküman reposu yok
+  (`docs-sources.json` içinde `enabled:false` + gerekçe)
 - Backend: Workers + D1 (SQLite **FTS5**, harici içerik tablosu) — AI Search yok, sıfır vektör maliyeti
 - İstemci: `docs7` CLI (Node ≥18, bağımlılık yok) + `SKILL.md`
+- Kalite: 20 soruluk eval → **top-1 %95, top-5 %100**
 
 ```
 GitHub docs repos
@@ -83,6 +86,21 @@ node ingest/src/run.mjs --all --max-files 250 --concurrency 4
 - Chunk = başlık bölümü; **kod bloğu asla bölünmez**; `heading_path` breadcrumb olarak indekste.
 - Yeniden ingest idempotent: `(library, version)` chunk'ları silinip yeniden yazılır.
 
+## Kalite ölçümü
+
+```bash
+node ingest/src/eval.mjs          # 20 sorgu, top-K kontrolü
+
+PASS    /vercel/next.js            proxy middleware request headers   Modifying downstream request headers
+...
+top-1: 19/20 (95%)
+top-5: 20/20 (100%)
+```
+
+Arama hattı: FTS5 `bm25` + **OR retrieval → coverage rerank** (başlık 2x, gövde 1x),
+sayfa-yolu bonusu, changelog/upgrade cezası, camelCase prefix eşleşmesi
+(`"rest"*` → `@RestController`).
+
 ## Sürüm politikası
 
 1. `exact` → 2. `minor` (`5.9.x`) → 3. `major` (`5.x`) → 4. `latest`.
@@ -99,6 +117,7 @@ node ingest/src/run.mjs --all --max-files 250 --concurrency 4
 | CC-BY-4.0 | TypeScript, React, Vue, Express, .NET, PowerShell, Kotlin | atıf zorunlu, ticari OK |
 | CC-BY-SA-2.5 | MDN (JavaScript, HTML/CSS) | share-alike: türev indeks aynı lisansla |
 | MIT / Apache-2.0 / BSD | Next.js, Node, Angular, Svelte, Astro, Rust, Go, Swift, Groovy | serbest |
+| Standard C++ Foundation grant | C++ (Core Guidelines) | ISO dil referansı (LaTeX, lisans dosyası yok) mirror'lanmaz |
 | GFDL-1.3 | GCC (C) | lisans metni korunmalı |
 | GPL / LGPL | WordPress, Nix, R | kaynak kod lisansı; doküman metni ayrı |
 | PostgreSQL | SQL (PostgreSQL manueli) | |

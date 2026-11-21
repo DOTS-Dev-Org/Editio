@@ -22,6 +22,23 @@ const ID_OVERRIDE = {
   Assembly: "/docs7/assembly",
 };
 
+// sources that need a different upstream repo than the researched one
+const REPO_OVERRIDE = {
+  "C++": {
+    id: "/isocpp/CppCoreGuidelines",
+    repo: "isocpp/CppCoreGuidelines",
+    docsPath: "",
+    include: ["CppCoreGuidelines.md"],
+    license: "Standard C++ Foundation grant (permissive, no SPDX id)",
+    homepage: "https://isocpp.github.io/CppCoreGuidelines/",
+    urlTemplate: "https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines",
+    versionSource: { type: "static" },
+    enabled: true,
+    notes:
+      "Official C++ Core Guidelines (Standard C++ Foundation). The ISO language reference (cplusplus/draft) is LaTeX and has no license file, so it is not mirrored.",
+  },
+};
+
 // rough demand ranking, drives resolve-library-id ordering
 const POPULARITY = {
   "TypeScript": 100, "JavaScript": 99, "React": 98, "Next.js": 97, "Node.js": 96,
@@ -121,7 +138,8 @@ const VERSION_OVERRIDE = {
 
 const seen = new Set();
 const out = rows.map((r) => {
-  const id = ID_OVERRIDE[r.name] ?? r.id;
+  const merged = { ...r, ...(REPO_OVERRIDE[r.name] ?? {}) };
+  const id = ID_OVERRIDE[r.name] ?? REPO_OVERRIDE[r.name]?.id ?? r.id;
   if (seen.has(id)) throw new Error(`duplicate id after override: ${id} (${r.name})`);
   seen.add(id);
 
@@ -132,14 +150,14 @@ const out = rows.map((r) => {
   );
   aliases.delete("");
 
-  const enabled = r.enabled === false ? false : Boolean(r.docsPath !== undefined && r.repo?.includes("/"));
+  const enabled = merged.enabled === false || r.name === "Assembly" ? false : Boolean(merged.repo?.includes("/"));
   return {
-    ...r,
+    ...merged,
     id,
-    versionSource: VERSION_OVERRIDE[r.name] ?? r.versionSource,
+    versionSource: VERSION_OVERRIDE[r.name] ?? merged.versionSource,
     aliases: [...aliases].slice(0, 24),
     popularity: POPULARITY[r.name] ?? 50,
-    enabled: r.name === "C++" || r.name === "Assembly" ? false : enabled,
+    enabled,
     maxFiles: r.maxFiles ?? 300,
   };
 });

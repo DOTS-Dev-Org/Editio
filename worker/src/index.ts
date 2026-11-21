@@ -572,9 +572,6 @@ async function handleIngest(req: Request, env: Env) {
         `UPDATE versions SET status='ready', chunk_count=?, indexed_at=? WHERE library_id=? AND version=?`,
       ).bind(count, now, lib.id, String(version)),
       env.DB.prepare(
-        `UPDATE libraries SET popularity = (SELECT COUNT(*) FROM versions v WHERE v.library_id=libraries.id AND v.status='ready') WHERE id=?`,
-      ).bind(lib.id),
-      env.DB.prepare(
         `INSERT INTO ingest_runs (library_id, version, status, chunks, bytes, error, created_at)
          VALUES (?, ?, 'ready', ?, ?, NULL, ?)`,
       ).bind(lib.id, String(version), count, row?.b ?? 0, now),
