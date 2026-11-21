@@ -1,0 +1,1515 @@
+[
+  {
+    "id": "/mdn/javascript",
+    "name": "JavaScript",
+    "aliases": [
+      "javascript",
+      "js",
+      "ecmascript",
+      "es6",
+      "vanilla js",
+      "web apis"
+    ],
+    "repo": "mdn/content",
+    "docsPath": "files/en-us/web/javascript",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "CC-BY-SA-2.5",
+    "versionSource": {
+      "type": "static",
+      "package": "mdn/content"
+    },
+    "homepage": "https://developer.mozilla.org/en-US/docs/Web/JavaScript",
+    "urlTemplate": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/{page}",
+    "maxFiles": 300,
+    "notes": "ECMAScript has no first-party docs repo; MDN (Mozilla, mdn/content) is the de facto canonical JavaScript reference. Slugs are lowercase; MDN URLs are title-cased.",
+    "popularity": 99,
+    "enabled": true
+  },
+  {
+    "id": "/microsoft/TypeScript-Website",
+    "name": "TypeScript",
+    "aliases": [
+      "typescript",
+      "ts",
+      "tsc",
+      "typescript language",
+      "type system",
+      "tsconfig"
+    ],
+    "repo": "microsoft/TypeScript-Website",
+    "docsPath": "packages/documentation/copy/en",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "npm",
+      "package": "typescript"
+    },
+    "homepage": "https://www.typescriptlang.org/docs/",
+    "urlTemplate": "https://www.typescriptlang.org/docs/{page}",
+    "maxFiles": 300,
+    "notes": "Canonical English handbook on default branch v2; includes handbook-v2, get-started, declaration-files and reference sections.",
+    "popularity": 100,
+    "enabled": true
+  },
+  {
+    "id": "/nodejs/node",
+    "name": "Node.js",
+    "aliases": [
+      "node",
+      "nodejs",
+      "node.js",
+      "npm",
+      "server javascript",
+      "node api",
+      "node js"
+    ],
+    "repo": "nodejs/node",
+    "docsPath": "doc/api",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "nodejs/node",
+      "tagPattern": "^v\\d+\\.\\d+\\.\\d+$"
+    },
+    "homepage": "https://nodejs.org/docs/latest/api/",
+    "urlTemplate": "https://nodejs.org/api/{page}.html",
+    "maxFiles": 300,
+    "notes": "API reference markdown in doc/api; Node has no npm package for the runtime, so versions come from GitHub tags.",
+    "popularity": 96,
+    "enabled": true
+  },
+  {
+    "id": "/reactjs/react.dev",
+    "name": "React",
+    "aliases": [
+      "react",
+      "reactjs",
+      "react.js",
+      "jsx",
+      "hooks",
+      "react dom"
+    ],
+    "repo": "reactjs/react.dev",
+    "docsPath": "src/content",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [
+      "blog/**"
+    ],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "npm",
+      "package": "react"
+    },
+    "homepage": "https://react.dev/",
+    "urlTemplate": "https://react.dev/{page}",
+    "maxFiles": 300,
+    "notes": "Learn and reference content under src/content; blog posts excluded as non-canonical docs.",
+    "popularity": 98,
+    "enabled": true
+  },
+  {
+    "id": "/vercel/next.js",
+    "name": "Next.js",
+    "aliases": [
+      "nextjs",
+      "next.js",
+      "next",
+      "app router",
+      "pages router",
+      "vercel",
+      "next js"
+    ],
+    "repo": "vercel/next.js",
+    "docsPath": "docs",
+    "include": [
+      "**/*.mdx"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "next"
+    },
+    "homepage": "https://nextjs.org/docs",
+    "urlTemplate": "https://nextjs.org/docs/{page}",
+    "maxFiles": 300,
+    "notes": "Docs are MDX with numeric ordering prefixes (01-app, 02-pages) that map to URL segments without the prefix.",
+    "popularity": 97,
+    "enabled": true
+  },
+  {
+    "id": "/vuejs/docs",
+    "name": "Vue.js",
+    "aliases": [
+      "vue",
+      "vuejs",
+      "vue.js",
+      "vue 3",
+      "composition api",
+      "options api",
+      "nuxt"
+    ],
+    "repo": "vuejs/docs",
+    "docsPath": "src",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [
+      "translations/**",
+      "public/**"
+    ],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "npm",
+      "package": "vue"
+    },
+    "homepage": "https://vuejs.org/guide/introduction.html",
+    "urlTemplate": "https://vuejs.org/{page}",
+    "maxFiles": 300,
+    "notes": "English source lives under src (guide, api, tutorial, examples); images excluded by license carve-out in CC BY 4.0.",
+    "popularity": 78,
+    "enabled": true
+  },
+  {
+    "id": "/angular/angular",
+    "name": "Angular",
+    "aliases": [
+      "angular",
+      "angularjs 2",
+      "angular cli",
+      "ng",
+      "angular components",
+      "rxjs angular"
+    ],
+    "repo": "angular/angular",
+    "docsPath": "adev/src/content",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [
+      "examples/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "@angular/core"
+    },
+    "homepage": "https://angular.dev/",
+    "urlTemplate": "https://angular.dev/{page}",
+    "maxFiles": 300,
+    "notes": "Angular.dev content in adev/src/content (guide, api, cli, tutorials, best-practices).",
+    "popularity": 77,
+    "enabled": true
+  },
+  {
+    "id": "/sveltejs/svelte",
+    "name": "Svelte / SvelteKit",
+    "aliases": [
+      "svelte",
+      "sveltekit",
+      "svelte 5",
+      "runes",
+      "svelte components",
+      "svelte kit",
+      "svelte / sveltekit"
+    ],
+    "repo": "sveltejs/svelte",
+    "docsPath": "documentation/docs",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "svelte"
+    },
+    "homepage": "https://svelte.dev/docs/svelte/overview",
+    "urlTemplate": "https://svelte.dev/docs/svelte/{page}",
+    "maxFiles": 300,
+    "notes": "Covers Svelte core (runes, template syntax, runtime, reference). SvelteKit docs live separately in sveltejs/kit under documentation/docs.",
+    "popularity": 62,
+    "enabled": true
+  },
+  {
+    "id": "/withastro/docs",
+    "name": "Astro",
+    "aliases": [
+      "astro",
+      "astro build",
+      "astro islands",
+      "astro components",
+      "static site generator",
+      "astro.build"
+    ],
+    "repo": "withastro/docs",
+    "docsPath": "src/content/docs/en",
+    "include": [
+      "**/*.mdx"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "astro"
+    },
+    "homepage": "https://docs.astro.build/en/getting-started/",
+    "urlTemplate": "https://docs.astro.build/en/{page}",
+    "maxFiles": 300,
+    "notes": "English docs subtree only; src/content/docs also holds ~2.6k translated pages for other locales.",
+    "popularity": 61,
+    "enabled": true
+  },
+  {
+    "id": "/jquery/learn.jquery.com",
+    "name": "jQuery",
+    "aliases": [
+      "jquery",
+      "jq",
+      "jquery ui",
+      "jquery mobile",
+      "dom manipulation"
+    ],
+    "repo": "jquery/learn.jquery.com",
+    "docsPath": "page",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "jquery"
+    },
+    "homepage": "https://learn.jquery.com/",
+    "urlTemplate": "https://learn.jquery.com/{page}/",
+    "maxFiles": 300,
+    "notes": "jQuery Learning Center markdown. The API reference is not markdown: it is XML under jquery/api.jquery.com/entries, so it is not covered by this docs path.",
+    "popularity": 60,
+    "enabled": true
+  },
+  {
+    "id": "/expressjs/expressjs.com",
+    "name": "Express.js",
+    "aliases": [
+      "express",
+      "expressjs",
+      "express.js",
+      "node",
+      "nodejs",
+      "web framework",
+      "middleware",
+      "routing"
+    ],
+    "repo": "expressjs/expressjs.com",
+    "docsPath": "src/content/docs/en/5x",
+    "include": [
+      "**/*.md",
+      "**/*.mdx"
+    ],
+    "exclude": [],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "npm",
+      "package": "express"
+    },
+    "homepage": "https://expressjs.com",
+    "urlTemplate": "https://expressjs.com/en/{page}",
+    "maxFiles": 300,
+    "notes": "Official site repo; English 5.x docs are MDX under src/content/docs/en/5x (guide, advanced, starter).",
+    "popularity": 64,
+    "enabled": true
+  },
+  {
+    "id": "/nestjs/docs.nestjs.com",
+    "name": "NestJS",
+    "aliases": [
+      "nest",
+      "nestjs",
+      "node",
+      "typescript",
+      "framework",
+      "decorators",
+      "dependency injection"
+    ],
+    "repo": "nestjs/docs.nestjs.com",
+    "docsPath": "content",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "@nestjs/core"
+    },
+    "homepage": "https://docs.nestjs.com",
+    "urlTemplate": "https://docs.nestjs.com/{page}",
+    "maxFiles": 300,
+    "notes": "English markdown content root; nested dirs map to docs.nestjs.com routes.",
+    "popularity": 63,
+    "enabled": true
+  },
+  {
+    "id": "/facebook/react-native-website",
+    "name": "React Native",
+    "aliases": [
+      "react-native",
+      "reactnative",
+      "rn",
+      "react",
+      "mobile",
+      "ios",
+      "android",
+      "cross-platform",
+      "react native"
+    ],
+    "repo": "facebook/react-native-website",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md",
+      "**/*.mdx"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "react-native"
+    },
+    "homepage": "https://reactnative.dev",
+    "urlTemplate": "https://reactnative.dev/docs/{page}",
+    "maxFiles": 300,
+    "notes": "English docs source for reactnative.dev; files beginning with _ are shared partials.",
+    "popularity": 65,
+    "enabled": true
+  },
+  {
+    "id": "/flutter/website",
+    "name": "Flutter",
+    "aliases": [
+      "flutter",
+      "dart",
+      "mobile",
+      "ios",
+      "android",
+      "web",
+      "desktop",
+      "widgets",
+      "cross-platform",
+      "dart ui"
+    ],
+    "repo": "flutter/website",
+    "docsPath": "sites/docs/src/content",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "CC-BY-3.0",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "flutter/flutter",
+      "tagPattern": "^v?3\\.\\d+\\.\\d+$"
+    },
+    "homepage": "https://docs.flutter.dev",
+    "urlTemplate": "https://docs.flutter.dev/{page}",
+    "maxFiles": 300,
+    "notes": "Monorepo moved docs to sites/docs/src/content; English markdown content root.",
+    "popularity": 66,
+    "enabled": true
+  },
+  {
+    "id": "/dart-lang/site-www",
+    "name": "Dart",
+    "aliases": [
+      "dart",
+      "dartlang",
+      "language",
+      "sdk",
+      "flutter",
+      "null safety",
+      "async"
+    ],
+    "repo": "dart-lang/site-www",
+    "docsPath": "src/content",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "dart-lang/sdk",
+      "tagPattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "homepage": "https://dart.dev",
+    "urlTemplate": "https://dart.dev/{page}",
+    "maxFiles": 300,
+    "notes": "Source of dart.dev: language tour, effective Dart, libraries, tools, interop.",
+    "popularity": 56,
+    "enabled": true
+  },
+  {
+    "id": "/php/doc-en",
+    "name": "PHP",
+    "aliases": [
+      "php",
+      "php8",
+      "php8.4",
+      "language",
+      "manual",
+      "reference",
+      "web",
+      "server-side"
+    ],
+    "repo": "php/doc-en",
+    "docsPath": "reference",
+    "include": [
+      "**/*.xml"
+    ],
+    "exclude": [
+      "**/chmonly/**",
+      "**/tests/**"
+    ],
+    "license": "PHP-3.01",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "php/php-src",
+      "tagPattern": "^php-\\d+\\.\\d+\\.\\d+$"
+    },
+    "homepage": "https://www.php.net",
+    "urlTemplate": "https://www.php.net/manual/en/{page}",
+    "maxFiles": 300,
+    "notes": "Canonical English manual is DocBook XML (not markdown); reference/ holds function reference, language/ holds the language chapters.",
+    "popularity": 81,
+    "enabled": true
+  },
+  {
+    "id": "/laravel/docs",
+    "name": "Laravel",
+    "aliases": [
+      "laravel",
+      "php",
+      "eloquent",
+      "blade",
+      "artisan",
+      "framework",
+      "mvc"
+    ],
+    "repo": "laravel/docs",
+    "docsPath": "",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "packagist",
+      "package": "laravel/framework"
+    },
+    "homepage": "https://laravel.com/docs",
+    "urlTemplate": "https://laravel.com/docs/{page}",
+    "maxFiles": 300,
+    "notes": "English markdown lives at repo root on the current release branch (default branch is the active major, e.g. 13.x).",
+    "popularity": 71,
+    "enabled": true
+  },
+  {
+    "id": "/ruby/ruby",
+    "name": "Ruby",
+    "aliases": [
+      "ruby",
+      "rubylang",
+      "language",
+      "stdlib",
+      "gems",
+      "rubygems",
+      "mri",
+      "rb"
+    ],
+    "repo": "ruby/ruby",
+    "docsPath": "doc",
+    "include": [
+      "**/*.md",
+      "**/*.rdoc"
+    ],
+    "exclude": [],
+    "license": "Ruby",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "ruby/ruby",
+      "tagPattern": "^v\\d+\\.\\d+\\.\\d+$"
+    },
+    "homepage": "https://www.ruby-lang.org",
+    "urlTemplate": "https://docs.ruby-lang.org/en/master/{page}",
+    "maxFiles": 300,
+    "notes": "Language and stdlib docs authored as RDoc/markdown under doc/; API reference is generated from source.",
+    "popularity": 69,
+    "enabled": true
+  },
+  {
+    "id": "/rails/rails",
+    "name": "Ruby on Rails",
+    "aliases": [
+      "rails",
+      "ruby-on-rails",
+      "ror",
+      "activerecord",
+      "actionpack",
+      "ruby",
+      "mvc",
+      "guides",
+      "ruby on rails"
+    ],
+    "repo": "rails/rails",
+    "docsPath": "guides/source",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "rubygems",
+      "package": "rails"
+    },
+    "homepage": "https://rubyonrails.org",
+    "urlTemplate": "https://guides.rubyonrails.org/{page}",
+    "maxFiles": 300,
+    "notes": "Source markdown for the official Rails Guides; release notes files included.",
+    "popularity": 70,
+    "enabled": true
+  },
+  {
+    "id": "/WordPress/gutenberg",
+    "name": "WordPress",
+    "aliases": [
+      "wordpress",
+      "wp",
+      "cms",
+      "block editor",
+      "gutenberg",
+      "plugin",
+      "theme",
+      "php"
+    ],
+    "repo": "WordPress/gutenberg",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [
+      "**/contributors/**"
+    ],
+    "license": "GPL-2.0-or-later",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "WordPress/WordPress"
+    },
+    "homepage": "https://developer.wordpress.org",
+    "urlTemplate": "https://developer.wordpress.org/block-editor/{page}",
+    "maxFiles": 300,
+    "notes": "WordPress core (WordPress/WordPress) ships no markdown docs; Block Editor Handbook markdown here is WordPress' official first-party developer documentation. Rendered at developer.wordpress.org/block-editor.",
+    "popularity": 57,
+    "enabled": true
+  },
+  {
+    "id": "/python/cpython",
+    "name": "Python",
+    "aliases": [
+      "python",
+      "python3",
+      "cpython",
+      "py",
+      "python language",
+      "python docs"
+    ],
+    "repo": "python/cpython",
+    "docsPath": "Doc",
+    "include": [
+      "**/*.rst"
+    ],
+    "exclude": [],
+    "license": "Python-2.0",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "python/cpython",
+      "tagPattern": "^v3\\.\\d+\\.\\d+$"
+    },
+    "homepage": "https://docs.python.org/3/",
+    "urlTemplate": "https://docs.python.org/3/{page}",
+    "maxFiles": 300,
+    "notes": "Sphinx reStructuredText sources for the official language/library reference, tutorial, and HOWTOs.",
+    "popularity": 95,
+    "enabled": true
+  },
+  {
+    "id": "/fastapi/fastapi",
+    "name": "FastAPI",
+    "aliases": [
+      "fastapi",
+      "fast api",
+      "fastapi framework",
+      "starlette",
+      "pydantic api"
+    ],
+    "repo": "fastapi/fastapi",
+    "docsPath": "docs/en/docs",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "pypi",
+      "package": "fastapi"
+    },
+    "homepage": "https://fastapi.tiangolo.com/",
+    "urlTemplate": "https://fastapi.tiangolo.com/{page}",
+    "maxFiles": 300,
+    "notes": "Canonical English MkDocs sources; other locales live in sibling docs/<lang> trees.",
+    "popularity": 73,
+    "enabled": true
+  },
+  {
+    "id": "/pallets/flask",
+    "name": "Flask",
+    "aliases": [
+      "flask",
+      "pallets",
+      "flask framework",
+      "werkzeug",
+      "python microframework"
+    ],
+    "repo": "pallets/flask",
+    "docsPath": "docs",
+    "include": [
+      "**/*.rst"
+    ],
+    "exclude": [],
+    "license": "BSD-3-Clause",
+    "versionSource": {
+      "type": "pypi",
+      "package": "flask"
+    },
+    "homepage": "https://flask.palletsprojects.com/",
+    "urlTemplate": "https://flask.palletsprojects.com/en/stable/{page}",
+    "maxFiles": 300,
+    "notes": "Sphinx reStructuredText docs including quickstart, blueprints, CLI, and full API reference.",
+    "popularity": 74,
+    "enabled": true
+  },
+  {
+    "id": "/django/django",
+    "name": "Django",
+    "aliases": [
+      "django",
+      "django orm",
+      "django framework",
+      "drf",
+      "python web framework"
+    ],
+    "repo": "django/django",
+    "docsPath": "docs",
+    "include": [
+      "**/*.txt"
+    ],
+    "exclude": [],
+    "license": "BSD-3-Clause",
+    "versionSource": {
+      "type": "pypi",
+      "package": "django"
+    },
+    "homepage": "https://docs.djangoproject.com/en/stable/",
+    "urlTemplate": "https://docs.djangoproject.com/en/stable/{page}",
+    "maxFiles": 300,
+    "notes": "Django stores reStructuredText docs with .txt extensions (topics, ref, howto, faq, internals).",
+    "popularity": 75,
+    "enabled": true
+  },
+  {
+    "id": "/openjdk/jdk",
+    "name": "Java",
+    "aliases": [
+      "java",
+      "jdk",
+      "openjdk",
+      "java se",
+      "jvm",
+      "java language"
+    ],
+    "repo": "openjdk/jdk",
+    "docsPath": "doc",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+    "versionSource": {
+      "type": "static"
+    },
+    "homepage": "https://openjdk.org/",
+    "urlTemplate": "https://openjdk.org/{page}",
+    "maxFiles": 300,
+    "notes": "Thin first-party tree: JDK build/ide/testing/style guides only. Java SE API reference is generated from javadoc in src/, not stored as markdown.",
+    "popularity": 88,
+    "enabled": true
+  },
+  {
+    "id": "/spring-projects/spring-boot",
+    "name": "Spring Boot",
+    "aliases": [
+      "spring boot",
+      "springboot",
+      "spring",
+      "spring framework",
+      "spring java"
+    ],
+    "repo": "spring-projects/spring-boot",
+    "docsPath": "documentation/spring-boot-docs/src/docs/antora/modules",
+    "include": [
+      "**/*.adoc"
+    ],
+    "exclude": [],
+    "license": "Apache-2.0",
+    "versionSource": {
+      "type": "maven",
+      "package": "org.springframework.boot:spring-boot"
+    },
+    "homepage": "https://spring.io/projects/spring-boot",
+    "urlTemplate": "https://docs.spring.io/spring-boot/{page}",
+    "maxFiles": 300,
+    "notes": "AsciiDoc sources in Antora modules (ROOT, reference, how-to, api, cli, build-tool-plugin, appendix).",
+    "popularity": 72,
+    "enabled": true
+  },
+  {
+    "id": "/JetBrains/kotlin-web-site",
+    "name": "Kotlin",
+    "aliases": [
+      "kotlin",
+      "kotlinlang",
+      "jetbrains kotlin",
+      "kt",
+      "kotlin language"
+    ],
+    "repo": "JetBrains/kotlin-web-site",
+    "docsPath": "docs/topics",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "Apache-2.0",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "JetBrains/kotlin",
+      "tagPattern": "^v\\d+\\.\\d+\\.\\d+$"
+    },
+    "homepage": "https://kotlinlang.org/docs/home.html",
+    "urlTemplate": "https://kotlinlang.org/docs/{page}",
+    "maxFiles": 300,
+    "notes": "Writerside/Markdown topic sources behind kotlinlang.org/docs; the compiler itself lives in JetBrains/kotlin.",
+    "popularity": 68,
+    "enabled": true
+  },
+  {
+    "id": "/dotnet/csharp",
+    "name": "C#",
+    "aliases": [
+      "c#",
+      "csharp",
+      "c sharp",
+      "dotnet csharp",
+      "roslyn",
+      "csharp language",
+      "cs"
+    ],
+    "repo": "dotnet/docs",
+    "docsPath": "docs/csharp",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "dotnet/roslyn",
+      "tagPattern": "^v\\d+\\.\\d+"
+    },
+    "homepage": "https://learn.microsoft.com/en-us/dotnet/csharp/",
+    "urlTemplate": "https://learn.microsoft.com/en-us/dotnet/csharp/{page}",
+    "maxFiles": 300,
+    "notes": "Shares repo/id with the .NET entry; this entry is scoped to docs/csharp (language guide, fundamentals, language-reference).",
+    "popularity": 87,
+    "enabled": true
+  },
+  {
+    "id": "/dotnet/docs",
+    "name": ".NET (Core / Modern)",
+    "aliases": [
+      ".net",
+      ".net core",
+      "dotnet",
+      "dotnet core",
+      "netcore",
+      "dotnet runtime",
+      "net",
+      ".net (core / modern)"
+    ],
+    "repo": "dotnet/docs",
+    "docsPath": "docs/core",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "dotnet/runtime",
+      "tagPattern": "^v\\d+\\.\\d+\\.\\d+$"
+    },
+    "homepage": "https://learn.microsoft.com/en-us/dotnet/",
+    "urlTemplate": "https://learn.microsoft.com/en-us/dotnet/core/{page}",
+    "maxFiles": 300,
+    "notes": "Scoped to docs/core (install, deploy, runtime config, diagnostics, containers); docs/standard holds cross-cutting .NET topics.",
+    "popularity": 85,
+    "enabled": true
+  },
+  {
+    "id": "/dotnet/aspnetcore",
+    "name": "ASP.NET Core",
+    "aliases": [
+      "asp.net core",
+      "aspnetcore",
+      "asp.net",
+      "aspnet",
+      "dotnet web",
+      "blazor",
+      "aspnet core"
+    ],
+    "repo": "dotnet/AspNetCore.Docs",
+    "docsPath": "aspnetcore",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "nuget",
+      "package": "Microsoft.AspNetCore.App.Ref"
+    },
+    "homepage": "https://learn.microsoft.com/en-us/aspnet/core/",
+    "urlTemplate": "https://learn.microsoft.com/en-us/aspnet/core/{page}",
+    "maxFiles": 300,
+    "notes": "Conceptual and how-to docs for ASP.NET Core, Blazor, MVC, SignalR, gRPC, and hosting.",
+    "popularity": 59,
+    "enabled": true
+  },
+  {
+    "id": "/gcc-mirror/gcc",
+    "name": "C",
+    "aliases": [
+      "c",
+      "c language",
+      "gnu c",
+      "gcc",
+      "c standard",
+      "c23",
+      "c17",
+      "ansi c"
+    ],
+    "repo": "gcc-mirror/gcc",
+    "docsPath": "gcc/doc",
+    "include": [
+      "**/*.texi"
+    ],
+    "exclude": [],
+    "license": "GFDL-1.3-or-later",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "gcc-mirror/gcc"
+    },
+    "homepage": "https://gcc.gnu.org/onlinedocs/",
+    "urlTemplate": "https://gcc.gnu.org/onlinedocs/gcc/{page}",
+    "maxFiles": 300,
+    "notes": "GCC's official Texinfo manual (not Markdown), covering the C dialect, implementation-defined behaviour, cpp and libgcc; 68 .texi files verified. Docs are GFDL-1.3-or-later (repo code is GPL-2.0). cppreference (CC-BY-SA) is deliberately not mirrored.",
+    "popularity": 83,
+    "enabled": true
+  },
+  {
+    "id": "/cplusplus/draft",
+    "name": "C++",
+    "aliases": [
+      "c++",
+      "cpp",
+      "cplusplus",
+      "c++ standard",
+      "iso c++",
+      "wg21"
+    ],
+    "repo": "cplusplus/draft",
+    "docsPath": "",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "NOASSERTION",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "cplusplus/draft"
+    },
+    "homepage": "https://eel.is/c++draft/",
+    "urlTemplate": "https://eel.is/c++draft/{page}",
+    "maxFiles": 300,
+    "notes": "No usable docs source. cplusplus/draft is LaTeX only (source/*.tex) and has no LICENSE file (API license=null, zero license/copyright files in tree), so there is no redistribution grant; cppreference.com is CC-BY-SA and must not be mirrored. Verified 2026-11-21 (default branch main, tags n5054...). Serve as link-only until a first-party, permissively licensed Markdown source exists.",
+    "enabled": false,
+    "popularity": 84
+  },
+  {
+    "id": "/rust-lang/book",
+    "name": "Rust",
+    "aliases": [
+      "rust",
+      "rustlang",
+      "rust book",
+      "the rust programming language",
+      "cargo",
+      "rs"
+    ],
+    "repo": "rust-lang/book",
+    "docsPath": "src",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "MIT OR Apache-2.0",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "rust-lang/rust",
+      "tagPattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "homepage": "https://doc.rust-lang.org/book/",
+    "urlTemplate": "https://doc.rust-lang.org/book/{page}",
+    "maxFiles": 300,
+    "notes": "The Rust Programming Language book; 113 .md files in src verified. GitHub license API reports NOASSERTION because the repo ships LICENSE-MIT + LICENSE-APACHE (dual MIT/Apache-2.0).",
+    "popularity": 79,
+    "enabled": true
+  },
+  {
+    "id": "/golang/website",
+    "name": "Go (Golang)",
+    "aliases": [
+      "go",
+      "golang",
+      "go lang",
+      "go docs",
+      "goroutine",
+      "go (golang)"
+    ],
+    "repo": "golang/website",
+    "docsPath": "_content/doc",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "BSD-3-Clause",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "golang/go",
+      "tagPattern": "^go\\d+\\.\\d+"
+    },
+    "homepage": "https://go.dev/doc/",
+    "urlTemplate": "https://go.dev/doc/{page}",
+    "maxFiles": 300,
+    "notes": "94 .md files verified in _content/doc. The same directory also holds 36 .html pages (e.g. effective_go.html) that the .md glob skips; add **/*.html if HTML pages are wanted. The Go spec itself lives in _content/ref.",
+    "popularity": 80,
+    "enabled": true
+  },
+  {
+    "id": "/swiftlang/swift-book",
+    "name": "Swift",
+    "aliases": [
+      "swift",
+      "swift book",
+      "tspl",
+      "swift programming language",
+      "swiftlang",
+      "swiftui"
+    ],
+    "repo": "swiftlang/swift-book",
+    "docsPath": "TSPL.docc",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "Apache-2.0",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "swiftlang/swift"
+    },
+    "homepage": "https://docs.swift.org/swift-book/",
+    "urlTemplate": "https://docs.swift.org/swift-book/{page}",
+    "maxFiles": 300,
+    "notes": "DocC Markdown sources for The Swift Programming Language; 43 .md files verified under TSPL.docc (GuidedTour, LanguageGuide, ReferenceManual).",
+    "popularity": 67,
+    "enabled": true
+  },
+  {
+    "id": "/wch/r-source",
+    "name": "R",
+    "aliases": [
+      "r",
+      "r language",
+      "rstats",
+      "r core",
+      "cran"
+    ],
+    "repo": "wch/r-source",
+    "docsPath": "doc/manual",
+    "include": [
+      "**/*.texi"
+    ],
+    "exclude": [],
+    "license": "GPL-2.0-or-later",
+    "versionSource": {
+      "type": "static"
+    },
+    "homepage": "https://cran.r-project.org/manuals.html",
+    "urlTemplate": "https://cran.r-project.org/doc/manuals/r-release/{page}",
+    "maxFiles": 300,
+    "notes": "R Core SVN mirror; manuals are Texinfo (R-intro, R-lang, R-exts, R-admin, R-data, R-ints, R-FAQ). This mirror publishes 0 git tags - releases are only identified by R-x-y-branch branches, so fall back to branch names or a static R version if tag resolution is required.",
+    "popularity": 55,
+    "enabled": true
+  },
+  {
+    "id": "/Perl/perl5",
+    "name": "Perl",
+    "aliases": [
+      "perl",
+      "perl5",
+      "perldoc",
+      "cpan",
+      "perl language"
+    ],
+    "repo": "Perl/perl5",
+    "docsPath": "pod",
+    "include": [
+      "**/*.pod"
+    ],
+    "exclude": [],
+    "license": "Artistic-1.0-Perl OR GPL-1.0-or-later",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "Perl/perl5",
+      "tagPattern": "^v5\\.\\d+\\.\\d+$"
+    },
+    "homepage": "https://perldoc.perl.org/",
+    "urlTemplate": "https://perldoc.perl.org/{page}",
+    "maxFiles": 300,
+    "notes": "POD source, not Markdown; 188 .pod files verified in pod/. Dual-licensed Artistic-1.0-Perl or GPL-1.0-or-later (LICENSE/Artistic verified; GitHub reports NOASSERTION).",
+    "popularity": 54,
+    "enabled": true
+  },
+  {
+    "id": "/lua/lua",
+    "name": "Lua",
+    "aliases": [
+      "lua",
+      "lua 5",
+      "lua language",
+      "puc lua",
+      "lua manual"
+    ],
+    "repo": "lua/lua",
+    "docsPath": "manual",
+    "include": [
+      "**/*.of"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "static"
+    },
+    "homepage": "https://www.lua.org/manual/5.5/",
+    "urlTemplate": "https://www.lua.org/manual/5.5/{page}",
+    "maxFiles": 300,
+    "notes": "No Markdown docs: doc/ does not exist in the repo. The canonical manual is the single manual/manual.of file (Lua's custom @-markup); rendered HTML lives on lua.org. MIT per the lua.h copyright header - the repo ships no LICENSE file and the GitHub license API returns null.",
+    "popularity": 53,
+    "enabled": true
+  },
+  {
+    "id": "/apache/groovy",
+    "name": "Groovy",
+    "aliases": [
+      "groovy",
+      "apache groovy",
+      "groovy lang",
+      "gradle",
+      "spock"
+    ],
+    "repo": "apache/groovy",
+    "docsPath": "src/spec/doc",
+    "include": [
+      "**/*.adoc"
+    ],
+    "exclude": [],
+    "license": "Apache-2.0",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "apache/groovy",
+      "tagPattern": "^GROOVY_\\d+_\\d+"
+    },
+    "homepage": "https://groovy-lang.org/documentation.html",
+    "urlTemplate": "https://groovy-lang.org/{page}",
+    "maxFiles": 300,
+    "notes": "AsciiDoc sources, not Markdown; 62 .adoc files verified in src/spec/doc (language spec, design patterns, migration guides).",
+    "popularity": 52,
+    "enabled": true
+  },
+  {
+    "id": "/docs7/assembly",
+    "name": "Assembly",
+    "aliases": [
+      "assembly",
+      "asm",
+      "assembler",
+      "x86 assembly",
+      "arm assembly",
+      "nasm"
+    ],
+    "repo": "static/assembly",
+    "docsPath": "",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "NOASSERTION",
+    "versionSource": {
+      "type": "static"
+    },
+    "homepage": "https://www.nasm.us/docs.php",
+    "urlTemplate": "https://www.nasm.us/xdoc/{page}",
+    "maxFiles": 300,
+    "notes": "No canonical first-party documentation repo exists for Assembly. NASM has no GitHub org repo (nasm-us/nasm returns 404) and GNU as docs live in binutils release tarballs on sourceware.org, not in a permissive GitHub docs repo. Placeholder id (not a real repo); serve NASM/GNU as manuals by link only.",
+    "enabled": false,
+    "popularity": 30
+  },
+  {
+    "id": "/postgres/postgres",
+    "name": "SQL",
+    "aliases": [
+      "sql",
+      "ansi sql",
+      "iso sql",
+      "postgres",
+      "postgresql",
+      "sql standard",
+      "database queries"
+    ],
+    "repo": "postgres/postgres",
+    "docsPath": "doc/src/sgml",
+    "include": [
+      "**/*.sgml"
+    ],
+    "exclude": [],
+    "license": "PostgreSQL",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "postgres/postgres",
+      "tagPattern": "^REL_?\\d+_\\d+"
+    },
+    "homepage": "https://www.postgresql.org/docs/",
+    "urlTemplate": "https://www.postgresql.org/docs/current/{page}",
+    "maxFiles": 300,
+    "notes": "ISO/ANSI SQL has no public documentation repository, so the authoritative PostgreSQL manual (the de-facto reference implementation of the standard) is used. Docs are DocBook SGML (not Markdown), so include is '**/*.sgml'; ~391 files, capped at 300.",
+    "popularity": 89,
+    "enabled": true
+  },
+  {
+    "id": "/mdn/html",
+    "name": "HTML/CSS",
+    "aliases": [
+      "html",
+      "css",
+      "html5",
+      "css3",
+      "markup",
+      "stylesheets",
+      "mdn",
+      "web platform",
+      "html/css"
+    ],
+    "repo": "mdn/content",
+    "docsPath": "files/en-us/web/html",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "CC-BY-SA-2.5",
+    "versionSource": {
+      "type": "static",
+      "package": ""
+    },
+    "homepage": "https://developer.mozilla.org/en-US/docs/Web/HTML",
+    "urlTemplate": "https://developer.mozilla.org/en-US/docs/Web/HTML/{page}",
+    "maxFiles": 300,
+    "notes": "Authoritative first-party MDN source (CC-BY-SA 2.5 prose, CC0 code samples). HTML path only; CSS lives at files/en-us/web/css in the same repo and can be indexed by changing docsPath.",
+    "popularity": 90,
+    "enabled": true
+  },
+  {
+    "id": "/gnu-mirror-unofficial/bash",
+    "name": "Bash / Shell",
+    "aliases": [
+      "bash",
+      "shell",
+      "sh",
+      "bourne shell",
+      "shell scripting",
+      "posix shell",
+      "gnu bash",
+      "zsh",
+      "bash / shell"
+    ],
+    "repo": "gnu-mirror-unofficial/bash",
+    "docsPath": "doc",
+    "include": [
+      "**/*.texi"
+    ],
+    "exclude": [],
+    "license": "GPL-3.0-or-later",
+    "versionSource": {
+      "type": "static"
+    },
+    "homepage": "https://www.gnu.org/software/bash/manual/",
+    "urlTemplate": "https://www.gnu.org/software/bash/manual/html_node/{page}",
+    "maxFiles": 300,
+    "notes": "bminor/bash returns 404 (repository no longer exists). Canonical Bash source is GNU Savannah; this GitHub mirror carries the official doc/bashref.texi manual unmodified. Manual is Texinfo (not Markdown) and the mirror has no tags, so versionSource is static.",
+    "popularity": 82,
+    "enabled": true
+  },
+  {
+    "id": "/MicrosoftDocs/PowerShell-Docs",
+    "name": "PowerShell",
+    "aliases": [
+      "powershell",
+      "pwsh",
+      "ps",
+      "windows powershell",
+      "powershell core",
+      "msh",
+      "ps1"
+    ],
+    "repo": "MicrosoftDocs/PowerShell-Docs",
+    "docsPath": "reference",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "PowerShell/PowerShell"
+    },
+    "homepage": "https://learn.microsoft.com/en-us/powershell/",
+    "urlTemplate": "https://learn.microsoft.com/en-us/powershell/{page}",
+    "maxFiles": 300,
+    "notes": "Official PowerShell reference. docsPath/reference contains per-version trees (5.1 and 7.x); versions are tagged in the product repo PowerShell/PowerShell.",
+    "popularity": 76,
+    "enabled": true
+  },
+  {
+    "id": "/dotnet/visual-basic",
+    "name": "Visual Basic (.NET)",
+    "aliases": [
+      "visual basic",
+      "vb",
+      "vb.net",
+      "vbnet",
+      "visual basic .net",
+      "dotnet vb",
+      "visual basic (.net)"
+    ],
+    "repo": "dotnet/docs",
+    "docsPath": "docs/visual-basic",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "dotnet/docs"
+    },
+    "homepage": "https://learn.microsoft.com/en-us/dotnet/visual-basic/",
+    "urlTemplate": "https://learn.microsoft.com/en-us/dotnet/visual-basic/{page}",
+    "maxFiles": 300,
+    "notes": "Official .NET docs repo; Visual Basic guide, language reference and programming guide live under docs/visual-basic. Repo tags are documentation snapshots, not language versions.",
+    "popularity": 44,
+    "enabled": true
+  },
+  {
+    "id": "/MicrosoftDocs/VBA-Docs",
+    "name": "VBA",
+    "aliases": [
+      "vba",
+      "visual basic for applications",
+      "excel vba",
+      "access vba",
+      "office vba",
+      "macros"
+    ],
+    "repo": "MicrosoftDocs/VBA-Docs",
+    "docsPath": "Language",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "static",
+      "package": ""
+    },
+    "homepage": "https://learn.microsoft.com/en-us/office/vba/language/",
+    "urlTemplate": "https://learn.microsoft.com/en-us/office/vba/language/{page}",
+    "maxFiles": 300,
+    "notes": "Official Office VBA language docs (concepts, how-to, reference). VBA has no versioned release train, so versionSource is static. Host application object models live in Library-Reference/ in the same repo.",
+    "popularity": 45,
+    "enabled": true
+  },
+  {
+    "id": "/NixOS/nix",
+    "name": "Nix",
+    "aliases": [
+      "nix",
+      "nixos",
+      "nix language",
+      "nix expressions",
+      "nixpkgs",
+      "nix flakes",
+      "functional package manager"
+    ],
+    "repo": "NixOS/nix",
+    "docsPath": "doc/manual",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "LGPL-2.1-only",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "NixOS/nix",
+      "tagPattern": "^\\d+\\.\\d+"
+    },
+    "homepage": "https://nixos.org/manual/nix/stable/",
+    "urlTemplate": "https://nixos.org/manual/nix/stable/{page}",
+    "maxFiles": 300,
+    "notes": "Official Nix manual (Markdown/mdBook, ~259 files) in doc/manual/source. Version source is NixOS/nix (Nix 2.x releases) rather than NixOS/nixpkgs, because nixpkgs tags do not correspond to the manual's versions.",
+    "popularity": 51,
+    "enabled": true
+  },
+  {
+    "id": "/godotengine/godot-docs",
+    "name": "GDScript",
+    "aliases": [
+      "gdscript",
+      "godot",
+      "godot engine",
+      "godot scripting",
+      "gd script"
+    ],
+    "repo": "godotengine/godot-docs",
+    "docsPath": "tutorials/scripting",
+    "include": [
+      "**/*.md",
+      "**/*.rst"
+    ],
+    "exclude": [],
+    "license": "CC-BY-3.0",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "godotengine/godot",
+      "tagPattern": "^\\d+\\.\\d+(\\.\\d+)?-stable$"
+    },
+    "homepage": "https://docs.godotengine.org/en/stable/tutorials/scripting/",
+    "urlTemplate": "https://docs.godotengine.org/en/stable/{page}",
+    "maxFiles": 300,
+    "notes": "Official Godot documentation source; GDScript tutorials are reStructuredText. godot-docs itself has no tags, so versions follow engine releases tagged in godotengine/godot (e.g. 4.7.2-stable).",
+    "popularity": 50,
+    "enabled": true
+  },
+  {
+    "id": "/dotnet/blazor",
+    "name": "Blazor",
+    "aliases": [
+      "blazor",
+      "blazor server",
+      "blazor wasm",
+      "blazor webassembly",
+      "razor components",
+      "aspnet core blazor",
+      "razor"
+    ],
+    "repo": "dotnet/AspNetCore.Docs",
+    "docsPath": "aspnetcore/blazor",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "dotnet/AspNetCore.Docs"
+    },
+    "homepage": "https://learn.microsoft.com/en-us/aspnet/core/blazor/",
+    "urlTemplate": "https://learn.microsoft.com/en-us/aspnet/core/blazor/{page}",
+    "maxFiles": 300,
+    "notes": "Official ASP.NET Core docs; Blazor tutorials, fundamentals, components and security under aspnetcore/blazor. Repo tags are non-semver snapshots; content tracks the current .NET/ASP.NET Core release.",
+    "popularity": 58,
+    "enabled": true
+  },
+  {
+    "id": "/dotnet/AspNetDocs",
+    "name": "ASP.NET (Klasik)",
+    "aliases": [
+      "asp.net",
+      "aspnet",
+      "classic asp.net",
+      "asp.net 4",
+      "web forms",
+      "asp.net mvc 5",
+      "web api 2",
+      "razor 3",
+      "webforms",
+      "classic asp",
+      "asp.net (klasik)"
+    ],
+    "repo": "dotnet/AspNetDocs",
+    "docsPath": "aspnet",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "static",
+      "package": ""
+    },
+    "homepage": "https://learn.microsoft.com/en-us/aspnet/overview/",
+    "urlTemplate": "https://learn.microsoft.com/en-us/aspnet/{page}",
+    "maxFiles": 300,
+    "notes": "Verified official first-party repo for classic ASP.NET 4.x docs (Web Forms, MVC 5, Web API 2, SignalR) as published on learn.microsoft.com/aspnet; the hint's 'no first-party repo' is outdated. Docs are archived in intent and unversioned, so versionSource is static.",
+    "popularity": 43,
+    "enabled": true
+  }
+]

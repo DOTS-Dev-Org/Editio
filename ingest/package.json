@@ -1,0 +1,10 @@
+{
+  "name": "docs7-ingest",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/run.mjs",
+    "verify": "node src/verify-sources.mjs"
+  }
+}

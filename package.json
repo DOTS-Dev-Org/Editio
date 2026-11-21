@@ -1,0 +1,18 @@
+{
+  "name": "docs7",
+  "version": "1.0.0",
+  "description": "Context7-style, version-aware documentation service: Worker + D1 FTS5 index + CLI + agent skill",
+  "type": "module",
+  "bin": { "docs7": "cli/bin/docs7.mjs" },
+  "files": ["cli/bin", "cli/skills"],
+  "engines": { "node": ">=18" },
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/DOTS-Dev-Org/context7.git" },
+  "scripts": {
+    "ingest": "node ingest/src/run.mjs",
+    "ingest:list": "node ingest/src/run.mjs --list",
+    "catalog": "node ingest/src/merge-catalog.mjs",
+    "cli": "node cli/bin/docs7.mjs",
+    "deploy": "cd worker && wrangler deploy"
+  }
+}

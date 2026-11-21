@@ -1,0 +1,6 @@
+node_modules/
+.env.ingest
+worker/.dev.vars
+.wrangler/
+*.log
+.tmp/
