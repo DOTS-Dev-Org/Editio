@@ -27,6 +27,7 @@ const CASES = [
   { lib: "/fastapi/fastapi", q: "dependency injection", expect: /dependenc/i },
   { lib: "/dotnet/docs", q: "async await task", expect: /async|await|task/i },
   { lib: "/laravel/docs", q: "eloquent relationship has many", expect: /eloquent|relationship|hasmany|has many/i },
+  { lib: "/netwide-assembler/nasm", q: "db declare initialized data section", expect: /initialized data|pseudo|data/i },
 ];
 
 function getArg(name, dflt) {

@@ -23,7 +23,7 @@ function cmp(a, b) {
 export function normalizeTag(tag) {
   let t = String(tag).trim();
   t = t.replace(/^refs\/tags\//, "");
-  t = t.replace(/^(releases\/)?(gcc|llvm|clang|go|jdk|swift|node|ruby|php|v|V|REL_|rel-|release-|Release-|R-|GROOVY_)/i, "");
+  t = t.replace(/^(releases\/)?(gcc|llvm|clang|go|jdk|swift|node|ruby|php|nasm|v|V|REL_|rel-|release-|Release-|R-|GROOVY_)/i, "");
   t = t.replace(/-RELEASE$/i, "").replace(/[_-]?RELEASE$/i, "");
   t = t.replace(/_/g, ".");
   t = t.replace(/\+/g, ".");

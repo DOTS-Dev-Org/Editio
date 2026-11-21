@@ -19,7 +19,6 @@ const ID_OVERRIDE = {
   "Visual Basic (.NET)": "/dotnet/visual-basic",
   "ASP.NET Core": "/dotnet/aspnetcore",
   Blazor: "/dotnet/blazor",
-  Assembly: "/docs7/assembly",
 };
 
 // sources that need a different upstream repo than the researched one
@@ -36,6 +35,20 @@ const REPO_OVERRIDE = {
     enabled: true,
     notes:
       "Official C++ Core Guidelines (Standard C++ Foundation). The ISO language reference (cplusplus/draft) is LaTeX and has no license file, so it is not mirrored.",
+  },
+  Assembly: {
+    id: "/netwide-assembler/nasm",
+    repo: "netwide-assembler/nasm",
+    docsPath: "doc",
+    include: ["**/*.src"],
+    exclude: ["changes.src", "changelog.src", "index.src", "inslist.src", "nasmdoc.src"],
+    license: "BSD-2-Clause",
+    homepage: "https://www.nasm.us/doc/",
+    urlTemplate: "https://github.com/netwide-assembler/nasm/blob/master/doc/{page}.src",
+    versionSource: { type: "github-tags", package: "netwide-assembler/nasm", tagPattern: "^nasm-\\d+\\.\\d+(\\.\\d+)?$" },
+    enabled: true,
+    notes:
+      "Official NASM manual source (BSD-2-Clause): x86/x86-64 assembly syntax, pseudo-instructions, directives, output formats.",
   },
 };
 
@@ -150,7 +163,7 @@ const out = rows.map((r) => {
   );
   aliases.delete("");
 
-  const enabled = merged.enabled === false || r.name === "Assembly" ? false : Boolean(merged.repo?.includes("/"));
+  const enabled = merged.enabled === false ? false : Boolean(merged.repo?.includes("/"));
   return {
     ...merged,
     id,

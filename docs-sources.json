@@ -1176,7 +1176,7 @@
     "enabled": true
   },
   {
-    "id": "/docs7/assembly",
+    "id": "/netwide-assembler/nasm",
     "name": "Assembly",
     "aliases": [
       "assembly",
@@ -1186,21 +1186,29 @@
       "arm assembly",
       "nasm"
     ],
-    "repo": "static/assembly",
-    "docsPath": "",
+    "repo": "netwide-assembler/nasm",
+    "docsPath": "doc",
     "include": [
-      "**/*.md"
+      "**/*.src"
     ],
-    "exclude": [],
-    "license": "NOASSERTION",
+    "exclude": [
+      "changes.src",
+      "changelog.src",
+      "index.src",
+      "inslist.src",
+      "nasmdoc.src"
+    ],
+    "license": "BSD-2-Clause",
     "versionSource": {
-      "type": "static"
+      "type": "github-tags",
+      "package": "netwide-assembler/nasm",
+      "tagPattern": "^nasm-\\d+\\.\\d+(\\.\\d+)?$"
     },
-    "homepage": "https://www.nasm.us/docs.php",
-    "urlTemplate": "https://www.nasm.us/xdoc/{page}",
+    "homepage": "https://www.nasm.us/doc/",
+    "urlTemplate": "https://github.com/netwide-assembler/nasm/blob/master/doc/{page}.src",
     "maxFiles": 300,
-    "notes": "No canonical first-party documentation repo exists for Assembly. NASM has no GitHub org repo (nasm-us/nasm returns 404) and GNU as docs live in binutils release tarballs on sourceware.org, not in a permissive GitHub docs repo. Placeholder id (not a real repo); serve NASM/GNU as manuals by link only.",
-    "enabled": false,
+    "notes": "Official NASM manual source (BSD-2-Clause): x86/x86-64 assembly syntax, pseudo-instructions, directives, output formats.",
+    "enabled": true,
     "popularity": 30
   },
   {

@@ -4,9 +4,8 @@ Context7 tarzı, **sürüm farkındalıklı** doküman servisi. Skill + CLI kull
 indeks ve arama arka planda (Cloudflare Worker + D1 FTS5).
 
 - API: <https://docs7-api.dotsyazilim1.workers.dev>
-- Kapsam: **49 kütüphane / 50 istek** · 72.288 section · 80 MB metin
-- Atlanan: **Assembly** — hiçbir mimari için resmî + lisanslı doküman reposu yok
-  (`docs-sources.json` içinde `enabled:false` + gerekçe)
+- Kapsam: **50 kütüphane** · 72.650 section · 81 MB metin
+- Assembly: resmî **NASM** manual kaynağı (`netwide-assembler/nasm`, BSD-2-Clause)
 - Backend: Workers + D1 (SQLite **FTS5**, harici içerik tablosu) — AI Search yok, sıfır vektör maliyeti
 - İstemci: `docs7` CLI (Node ≥18, bağımlılık yok) + `SKILL.md`
 - Kalite: 20 soruluk eval → **top-1 %95, top-5 %100**
@@ -116,7 +115,7 @@ sayfa-yolu bonusu, changelog/upgrade cezası, camelCase prefix eşleşmesi
 |---|---|---|
 | CC-BY-4.0 | TypeScript, React, Vue, Express, .NET, PowerShell, Kotlin | atıf zorunlu, ticari OK |
 | CC-BY-SA-2.5 | MDN (JavaScript, HTML/CSS) | share-alike: türev indeks aynı lisansla |
-| MIT / Apache-2.0 / BSD | Next.js, Node, Angular, Svelte, Astro, Rust, Go, Swift, Groovy | serbest |
+| MIT / Apache-2.0 / BSD | Next.js, Node, Angular, Svelte, Astro, Rust, Go, Swift, Groovy, NASM | serbest |
 | Standard C++ Foundation grant | C++ (Core Guidelines) | ISO dil referansı (LaTeX, lisans dosyası yok) mirror'lanmaz |
 | GFDL-1.3 | GCC (C) | lisans metni korunmalı |
 | GPL / LGPL | WordPress, Nix, R | kaynak kod lisansı; doküman metni ayrı |

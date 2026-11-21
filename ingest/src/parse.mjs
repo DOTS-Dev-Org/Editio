@@ -261,6 +261,39 @@ function stripXml(s) {
     .trim();
 }
 
+/* ---- NASM documentation (.src, \C/\H/\S/\SS macros) ---- */
+const NASM_HEADING = /^\\(C|A|H|S|SS|SSS)\{([^{}]*)\}(?:\s+(.*))?\s*$/;
+const NASM_LEVEL = { C: 1, A: 1, H: 2, S: 3, SS: 4, SSS: 5 };
+
+function nasmSections(text) {
+  const lines = text.split("\n");
+  const heads = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = NASM_HEADING.exec(lines[i]);
+    if (!m) continue;
+    const raw = (m[3] ?? "").trim() || m[2];
+    heads.push({ idx: i, level: NASM_LEVEL[m[1]] ?? 3, title: nasmClean(raw) });
+  }
+  return sliceSections(lines, heads, (h) => h.title).map((s) => ({ ...s, body: nasmClean(s.body) }));
+}
+
+function nasmClean(s) {
+  return s
+    .replace(/^\\(?:[#M]|&).*$/gm, "")
+    .replace(/\\\{/g, "\u0001")
+    .replace(/\\\}/g, "\u0002")
+    .replace(/((?:\\[a-zA-Z]+\*?)+)\{([^{}]*)\}/g, (_m, macros, inner) =>
+      /\\c\*?/.test(macros) ? "`" + inner + "`" : inner,
+    )
+    .replace(/\\n/g, "\n")
+    .replace(/\\\\(.)/g, "$1")
+    .replace(/\u0001/g, "{")
+    .replace(/\u0002/g, "}")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 function pickParser(relPath, text) {
   const p = relPath.toLowerCase();
   if (p.endsWith(".rst") || p.endsWith(".txt")) return rstSections;
@@ -270,9 +303,11 @@ function pickParser(relPath, text) {
   if (p.endsWith(".rdoc")) return rdocSections;
   if (p.endsWith(".xml") || p.endsWith(".sgml") || p.endsWith(".dbk")) return docbookSections;
   if (p.endsWith(".md") || p.endsWith(".mdx") || p.endsWith(".markdown")) return markdownSections;
+  if (p.endsWith(".src") && /^\\(C|H|S|SS|A)\{/m.test(text)) return nasmSections;
   // content sniff
   if (text.startsWith("<?xml") || /<(sect[1-5]|chapter)\b/.test(text.slice(0, 4000))) return docbookSections;
   if (/^@chapter\s/m.test(text)) return texiSections;
+  if (/^\\(C|H)\{/m.test(text)) return nasmSections;
   if (/^={2,}\s+\S/m.test(text) && /\n=+\s*$/m.test(text)) return adocSections;
   return markdownSections;
 }
@@ -291,7 +326,7 @@ export function parseDocument({ text, relPath, docsPath, repo, libraryId, versio
   const page = relPath
     .replace(/^\/+/, "")
     .replace(new RegExp(`^${escapeRegex(docsPath.replace(/^\/+|\/+$/g, ""))}/?`), "")
-    .replace(/\.(mdx?|markdown|rst|txt|adoc|asciidoc|pod)$/i, "");
+    .replace(/\.(mdx?|markdown|rst|txt|adoc|asciidoc|pod|src|texi|texinfo|txi|rdoc|xml|sgml|dbk)$/i, "");
 
   const sourceUrl = urlTemplate
     ? urlTemplate.replaceAll("{page}", page)
