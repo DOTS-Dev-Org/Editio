@@ -13,6 +13,10 @@
     "ingest:list": "node ingest/src/run.mjs --list",
     "catalog": "node ingest/src/merge-catalog.mjs",
     "cli": "node cli/bin/docs7.mjs",
+    "eval": "node ingest/src/eval.mjs",
+    "probe": "node scripts/probe.mjs",
+    "check": "node scripts/check-format.mjs",
+    "agent:test": "node scripts/agent-test.mjs",
     "deploy": "cd worker && wrangler deploy"
   }
 }

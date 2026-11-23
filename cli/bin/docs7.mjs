@@ -100,7 +100,9 @@ async function cmdLibrary(args, flags) {
 
   if (flags.json) return console.log(JSON.stringify(body, null, 2));
   if (!body.libraries?.length) {
-    console.log(`No library matched "${name}". Try a shorter name (e.g. "next" instead of "next.js middleware").`);
+    console.log(
+      `No library matched "${name}". Try a shorter name (e.g. "next" instead of "next.js middleware"), or \`docs7 search <word>\` to list what is indexed.`,
+    );
     return;
   }
   console.log(C.bold(`Libraries matching "${name}"`) + C.dim(`  (use the id in: docs7 docs <id> "<query>")`));
@@ -117,6 +119,7 @@ function renderDocs(body) {
   const lines = [];
   lines.push(`# ${lib.name} — ${lib.id}`);
   lines.push("");
+  if (body.resolved_from) lines.push(`- resolved: \`${body.resolved_from}\` → ${lib.id}`);
   lines.push(`- query: \`${body.query}\``);
   lines.push(
     `- version: requested=${body.requested_version ?? "(none)"} served=${body.served_version} match=${body.match}`,
@@ -124,6 +127,12 @@ function renderDocs(body) {
   if (body.match !== "exact" && body.requested_version) {
     lines.push(
       `- WARNING: no exact match for ${body.requested_version}; served ${body.served_version} (${body.match}). Say this to the user.`,
+    );
+  }
+  if (body.quality) lines.push(`- quality: ${body.quality}`);
+  if (body.quality === "weak") {
+    lines.push(
+      `- WARNING: weak match — the index may not cover this topic. Prefer the official docs and say the answer is not from docs7.`,
     );
   }
   if (lib.license) lines.push(`- license: ${lib.license}`);

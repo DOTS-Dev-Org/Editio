@@ -36,6 +36,7 @@ Kullanım:
 ```bash
 docs7 library "next.js" "proxy middleware"      # -> /vercel/next.js
 docs7 docs /vercel/next.js "proxy middleware" --version 16 --lang ts
+docs7 docs python "asyncio.create_task"         # kısa id de çalışır
 docs7 versions /vercel/next.js
 docs7 search fastapi
 ```
@@ -62,6 +63,7 @@ docs7 search fastapi
   "requested_version": "5.9.3",
   "served_version": "7.0.2",
   "match": "latest",              // exact | minor | major | latest
+  "quality": "strong",            // strong | weak | none
   "license": "CC-BY-4.0",
   "sections": [{ "title": "...", "path": "...", "source_url": "...", "content": "..." }]
 }
@@ -69,6 +71,39 @@ docs7 search fastapi
 
 `match != exact` ise skill bunu kullanıcıya söylemek zorunda. Sessiz `latest`
 dönüşü yasak.
+
+`quality` aramanın kendine güvenidir: `weak` → indeks bu konuyu büyük ihtimalle
+kapsamıyor, ajan resmî dokümana düşmeli. Örnek: Go stdlib referansı indekste
+yok, `http.HandleFunc` sorgusu `weak` döner.
+
+`libraryId` toleranslı: `/python/cpython` yerine `python` da geçilebilir
+(yanıtta `resolved_from` görünür).
+
+### Sıralama (rerank)
+
+FTS5 `bm25` adaylarını şu sinyallerle yeniden sıralar:
+
+- **Kimlik ağırlığı**: `create_task`, `useActionState`, `$state` gibi API
+  adları düz kelimelerden 3× ağır sayılır.
+- **Başlık eşleşmesi**: bölüm başlığı istenen ad ise (`` `useActionState(...)` ``,
+  `filter()`, `$state`) belirgin şekilde öne alınır; başlığı *tam* eşleşen bölüm
+  her zaman ilk sıraya yükseltilir.
+- **İmza/definition satırı** içeren bölümler (API referansı) öne alınır.
+- Derin alt başlıklar, "How X works" / "X vs Y" tipi anlatımlar ve
+  changelog/migration sayfaları geriye düşer.
+- Kısa ama doğru bölümler bm25'in uzunluk cezasına takılmasın diye başlık
+  eşleşmesi bm25 tabanından bağımsız uygulanır.
+
+### Sunum normalizasyonu
+
+Kaynak ne olursa olsun ajan aynı biçimi görür (serve zamanında, yeniden ingest
+gerekmez):
+
+- RST `.. code-block:: python` / `::` literal blokları → ``` fenced blok
+- RST `.. function:: name(sig)` → fenced imza, gövdesi dedent edilir
+- RST rolleri (`:class:`X``, `:meth:`X``) → satır içi kod
+- MDX sarmalayıcı etiketleri (`<DeepDive>`, `</Note>`) → atılır
+- Uzun bölümler kesilirken açık kalan fence kapatılır
 
 ## Ingestion
 
@@ -88,17 +123,28 @@ node ingest/src/run.mjs --all --max-files 250 --concurrency 4
 ## Kalite ölçümü
 
 ```bash
-node ingest/src/eval.mjs          # 20 sorgu, top-K kontrolü
-
-PASS    /vercel/next.js            proxy middleware request headers   Modifying downstream request headers
-...
-top-1: 19/20 (95%)
-top-5: 20/20 (100%)
+node ingest/src/eval.mjs       # 21 sorgu, top-K (gevşek: doğru sayfa üst sıralarda mı)
+node scripts/probe.mjs         # 15 sorgu, katı: API imza bölümü top-1'de mi
+node scripts/check-format.mjs  # 151 bölüm: fence dengesi, RST/MDX artığı
+OPENCODE_API_KEY=... node scripts/agent-test.mjs   # uçtan uca ajan testi
 ```
 
-Arama hattı: FTS5 `bm25` + **OR retrieval → coverage rerank** (başlık 2x, gövde 1x),
-sayfa-yolu bonusu, changelog/upgrade cezası, camelCase prefix eşleşmesi
-(`"rest"*` → `@RestController`).
+```
+PASS    /vercel/next.js            proxy middleware request headers   Modifying downstream request headers
+...
+top-1: 21/21 (100%)
+top-5: 21/21 (100%)
+```
+
+`probe.mjs` API şeklini ölçer (`useActionState(...)`, `defineProps()`,
+`$state` gibi başlıklar top-1'de mi). `agent-test.mjs` gerçek bir modeli
+(`deepseek-v4.1-flash`) sadece docs7 skill'i + `docs7` CLI ile çalıştırır ve
+yanıtın güncel API'yi içerdiğini doğrular; ayrıca indekste olmayan kütüphane
+sorusunda uydurmadığını kontrol eder.
+
+Arama hattı: FTS5 `bm25` + **OR retrieval → coverage rerank** (kimlik ağırlığı,
+başlık eşleşmesi, imza bonusu), sayfa-yolu bonusu, changelog/upgrade cezası,
+camelCase prefix eşleşmesi (`"rest"*` → `@RestController`).
 
 ## Sürüm politikası
 
@@ -145,8 +191,22 @@ printf '%s' "$ADMIN_TOKEN" | wr-context7 secret put ADMIN_TOKEN
 ```
 schema.sql              D1 şeması + FTS5 + trigger'lar
 docs-sources.json       50 kaynak kataloğu
-worker/src/index.ts     API (routing, FTS, sürüm çözümleme, cache)
-ingest/src/             versions · source (sparse clone) · parse · push · run · merge-catalog
+worker/src/index.ts     API (routing, FTS, rerank, normalization, sürüm çözümleme, cache)
+ingest/src/             versions · source (sparse clone) · parse · push · run · merge-catalog · eval
 cli/bin/docs7.mjs       CLI (zero-dep)
 cli/skills/docs7/       agent skill şablonu
+scripts/probe.mjs       katı sıralama ölçümü
+scripts/check-format.mjs biçim/lint kontrolü
+scripts/agent-test.mjs  uçtan uca ajan testi
 ```
+
+## Bilinen sınırlar
+
+- Kütüphane başına **tek sürüm** indekslenir (upstream varsayılan dal). Eski
+  major sürüm için `--version 15` istersen `match=latest` döner ve skill bunu
+  söyler. Çoklu sürüm için ingest tarafında sürüm başına ayrı yazım gerekir.
+- **Go stdlib referansı yok**: `golang/website` sadece rehber/tutorial içerir,
+  `net/http` gibi paket referansları indekste değil. Böyle durumlarda
+  `quality=weak` döner ve ajan resmî dokümana yönlendirir.
+- Katalog 50 kütüphane; Tailwind, Prisma, Zustand gibi popüler JS kütüphaneleri
+  `docs-sources.json`'a eklenip yeniden ingest edilmedikçe bulunmaz.

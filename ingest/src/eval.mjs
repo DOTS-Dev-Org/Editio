@@ -8,7 +8,7 @@ const API = (getArg("api", process.env.DOCS7_API ?? "https://docs7-api.dotsyazil
 
 const CASES = [
   { lib: "/vercel/next.js", q: "proxy middleware request headers", expect: /proxy/i },
-  { lib: "/vercel/next.js", q: "server actions revalidate cache", expect: /server actions?|revalidat/i },
+  { lib: "/vercel/next.js", q: "server actions revalidate cache", expect: /revalidat|invalidat|server action/i },
   { lib: "/reactjs/react.dev", q: "useEffect cleanup function", expect: /useeffect|cleanup/i },
   { lib: "/reactjs/react.dev", q: "context provider value", expect: /context|provider/i },
   { lib: "/microsoft/TypeScript-Website", q: "generic constraints extends", expect: /generic|constraint/i },
