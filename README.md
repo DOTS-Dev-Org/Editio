@@ -126,6 +126,7 @@ node ingest/src/run.mjs --all --max-files 250 --concurrency 4
 node ingest/src/eval.mjs       # 21 sorgu, top-K (gevşek: doğru sayfa üst sıralarda mı)
 node scripts/probe.mjs         # 15 sorgu, katı: API imza bölümü top-1'de mi
 node scripts/check-format.mjs  # 151 bölüm: fence dengesi, RST/MDX artığı
+node --no-warnings scripts/sql-check.mjs   # worker SQL'i yerel SQLite+FTS5'te doğrular
 OPENCODE_API_KEY=... node scripts/agent-test.mjs   # uçtan uca ajan testi
 ```
 

@@ -226,7 +226,7 @@ const TRIVIAL_TITLE = /^(overview|introduction|index|contents?|summary|part \d+|
 function hasSignature(content: string, ident: string): boolean {
   const name = escapeRe(ident);
   const re = new RegExp(
-    `(?:^|\\n)\\s*(?:\\.\\.\\s*\\w+::\\s*|(?:async\\s+)?(?:def|function|class|const|let|var|type|interface|fn|func|pub\\s+fn)\\s+|export\\s+(?:default\\s+)?(?:function|class|const)\\s+)?\\$?${name}\\s*\\(`,
+    `(?:^|\\n)\\s*(?:\\.\\.\\s*\\w+::\\s*|(?:async\\s+)?(?:def|function|class|const|let|var|type|interface|fn|func|pub\\s+fn)\\s+|export\\s+(?:default\\s+)?(?:function|class|const)\\s+)?\\$?${name}\\s*[(<]`,
     "i",
   );
   return re.test(content);
@@ -521,22 +521,34 @@ async function runSearch(
 
   // Recall safety net: a short section that is *literally titled* with the
   // requested API ("use", "filter()") can sit below the bm25 cut-off because
-  // its body is tiny. Pull those in by title before reranking.
+  // its body is tiny. Pull those in with a title-scoped FTS query — index
+  // backed, unlike LIKE '%term%' which scans the whole library.
   const anchors = (qterms.filter((t) => t.ident).length ? qterms.filter((t) => t.ident) : qterms)
     .slice(0, 2)
     .map((t) => t.t);
   if (anchors.length) {
     const seen = new Set(rows.map((r) => r.key));
     for (const a of anchors) {
-      const { results: extra } = await env.DB.prepare(
-        `SELECT ${CHUNK_COLS}, 1.0 AS bm FROM chunks c
-          WHERE c.library_id = ? AND c.version IN (${placeholders})
-            AND lower(c.title) LIKE ?
-          LIMIT 12`,
-      )
-        .bind(args.libraryId, ...args.versions, `%${a}%`)
-        .all<any>();
-      for (const r of extra ?? []) {
+      const safe = a.replace(/["']/g, "").slice(0, 40);
+      if (!safe) continue;
+      let extra: any[] = [];
+      try {
+        const res = await env.DB.prepare(
+          `SELECT ${CHUNK_COLS}, 1.0 AS bm
+             FROM chunks_fts
+             JOIN chunks c ON c.id = chunks_fts.rowid
+            WHERE chunks_fts MATCH ?
+              AND c.library_id = ?
+              AND c.version IN (${placeholders})
+            LIMIT 12`,
+        )
+          .bind(`title : "${safe}"*`, args.libraryId, ...args.versions)
+          .all<any>();
+        extra = res.results ?? [];
+      } catch {
+        extra = [];
+      }
+      for (const r of extra) {
         if (!seen.has(r.key)) {
           seen.add(r.key);
           rows.push(r);
@@ -614,9 +626,13 @@ async function runSearch(
       }
 
       // a section that actually declares the identifier (signature/definition)
+      let signature = false;
       for (const id of identTerms) {
         if (body.includes(id)) identSeen = true;
-        if (hasSignature(String(r.content ?? ""), id)) {
+      }
+      for (const a of anchors) {
+        if (hasSignature(String(r.content ?? ""), a)) {
+          signature = true;
           score *= 1.45;
           break;
         }
@@ -637,9 +653,17 @@ async function runSearch(
       if (/upgrading|migration|whatsnew|release-notes|changelog|go1\.\d+/.test(page)) score *= 0.4;
       if (lowValue.test(title)) score *= 0.3;
       if (r.kind === "code") score *= 1.05;
-      // a section whose title *is* the requested name is the answer by construction
-      const exactTitle = anchors.some((a) => nt === a);
-      return { ...r, coverage, score, exactTitle };
+      // a section whose title *is* the requested name is the answer by
+      // construction — unless it lives on a migration/changelog/junk page
+      const lowValuePage =
+        JUNK_PAGE.test(page) || /upgrading|migrat\w*|whatsnew|release-notes|changelog|go1\.\d+/.test(page);
+      // many doc sites title API pages "Overview" and only name the API in the
+      // path (…/reference/functions/useQuery); the leaf is just as strong
+      const leaf = (page.split("/").pop() ?? "").replace(/[^a-z0-9$]/g, "");
+      const pageIsApi = !lowValuePage && anchors.some((a) => leaf === a.replace(/[^a-z0-9$]/g, ""));
+      if (pageIsApi) score *= 2.2;
+      const exactTitle = !lowValuePage && (anchors.some((a) => nt === a) || pageIsApi);
+      return { ...r, coverage, score, exactTitle, signature };
     })
     .filter((r) => r.score > 0)
     .sort((a, b) => b.score - a.score);
@@ -647,9 +671,12 @@ async function runSearch(
   const best = rows[0]?.score ?? 0;
   let promoted = false;
   for (const r of rows) {
-    if (r.exactTitle && r.score < best * 1.2) {
-      r.score = best * 1.2;
-      promoted = true;
+    if (r.exactTitle) {
+      const target = best * 1.2 + (r.signature ? best * 0.08 : 0);
+      if (r.score < target) {
+        r.score = target;
+        promoted = true;
+      }
     }
   }
   if (promoted) rows.sort((a, b) => b.score - a.score);
@@ -778,14 +805,17 @@ async function handleSection(url: URL, env: Env) {
 
 async function handleStats(env: Env) {
   const libs = await env.DB.prepare(`SELECT COUNT(*) AS n FROM libraries`).first<any>();
-  const vers = await env.DB.prepare(`SELECT COUNT(*) AS n FROM versions WHERE status='ready'`).first<any>();
-  const chunks = await env.DB.prepare(`SELECT COUNT(*) AS n FROM chunks`).first<any>();
+  // versions.chunk_count is written at ingest finalize, so this avoids a
+  // COUNT(*) over the whole chunks table (76k+ rows on every call).
+  const vers = await env.DB.prepare(
+    `SELECT COUNT(*) AS n, COALESCE(SUM(chunk_count),0) AS c FROM versions WHERE status='ready'`,
+  ).first<any>();
   const bytes = await env.DB.prepare(`SELECT COALESCE(SUM(length(content)),0) AS n FROM chunks`).first<any>();
   return json({
     ok: true,
     libraries: libs?.n ?? 0,
     versions: vers?.n ?? 0,
-    chunks: chunks?.n ?? 0,
+    chunks: vers?.c ?? 0,
     content_bytes: bytes?.n ?? 0,
   });
 }
@@ -968,10 +998,24 @@ export default {
       if (req.method !== "GET") return err("method not allowed", 405, "method_not_allowed");
 
       if (url.pathname === "/v1/search") return await handleSearch(url, env);
-      if (url.pathname === "/v1/libraries") return await handleLibraries(url, env);
       if (url.pathname === "/v1/versions") return await handleVersions(url, env);
       if (url.pathname === "/v1/section") return await handleSection(url, env);
-      if (url.pathname === "/v1/stats") return await handleStats(env);
+
+      // cheap endpoints that still cost a scan: reuse the edge cache
+      if (url.pathname === "/v1/libraries" || url.pathname === "/v1/stats") {
+        const cache = caches.default;
+        const cacheKey = new Request(url.toString(), { method: "GET" });
+        const hit = await cache.match(cacheKey);
+        if (hit) return hit;
+        const res =
+          url.pathname === "/v1/stats" ? await handleStats(env) : await handleLibraries(url, env);
+        if (res.status === 200) {
+          const cached = new Response(res.clone().body, res);
+          cached.headers.set("cache-control", "public, max-age=600");
+          ctx.waitUntil(cache.put(cacheKey, cached.clone()));
+        }
+        return res;
+      }
 
       if (url.pathname === "/v1/docs") {
         const cache = caches.default;

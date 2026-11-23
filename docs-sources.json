@@ -1518,5 +1518,124 @@
     "notes": "Verified official first-party repo for classic ASP.NET 4.x docs (Web Forms, MVC 5, Web API 2, SignalR) as published on learn.microsoft.com/aspnet; the hint's 'no first-party repo' is outdated. Docs are archived in intent and unversioned, so versionSource is static.",
     "popularity": 43,
     "enabled": true
+  },
+  {
+    "id": "/pmndrs/zustand",
+    "name": "Zustand",
+    "aliases": [
+      "zustand",
+      "react state",
+      "pmndrs"
+    ],
+    "repo": "pmndrs/zustand",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "zustand"
+    },
+    "homepage": "https://zustand.docs.pmnd.rs/",
+    "urlTemplate": "https://zustand.docs.pmnd.rs/{page}",
+    "maxFiles": 200,
+    "notes": "learn/ and reference/ markdown; MIT repo license covers docs.",
+    "popularity": 58,
+    "enabled": true
+  },
+  {
+    "id": "/TanStack/query",
+    "name": "TanStack Query",
+    "aliases": [
+      "tanstack query",
+      "react query",
+      "tanstack",
+      "query"
+    ],
+    "repo": "TanStack/query",
+    "docsPath": "docs",
+    "include": [
+      "framework/react/**/*.md",
+      "framework/react/**/*.mdx"
+    ],
+    "exclude": [
+      "eslint/**",
+      "framework/angular/**",
+      "framework/lit/**",
+      "framework/svelte/**",
+      "framework/solid/**",
+      "framework/vue/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "@tanstack/react-query"
+    },
+    "homepage": "https://tanstack.com/query/latest/docs/framework/react/overview",
+    "urlTemplate": "https://tanstack.com/query/latest/docs/{page}",
+    "maxFiles": 320,
+    "notes": "React adapter only (framework/react) — Angular/Lit/Svelte/Solid/Vue adapters excluded because maxFiles would truncate by walk order. MIT repo license.",
+    "popularity": 70,
+    "enabled": true
+  },
+  {
+    "id": "/remix-run/react-router",
+    "name": "React Router",
+    "aliases": [
+      "react router",
+      "react-router",
+      "remix router",
+      "react router dom"
+    ],
+    "repo": "remix-run/react-router",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md",
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "community/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "react-router"
+    },
+    "homepage": "https://reactrouter.com/",
+    "urlTemplate": "https://reactrouter.com/{page}",
+    "maxFiles": 300,
+    "notes": "api/, start/, how-to/ docs for the framework and data routers.",
+    "popularity": 72,
+    "enabled": true
+  },
+  {
+    "id": "/axios/axios",
+    "name": "Axios",
+    "aliases": [
+      "axios",
+      "http client",
+      "axios js"
+    ],
+    "repo": "axios/axios",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [
+      "**/README.md"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "axios"
+    },
+    "homepage": "https://axios-http.com/docs/intro",
+    "urlTemplate": "https://axios-http.com/docs/{page}",
+    "maxFiles": 120,
+    "notes": "docs/ markdown for the HTTP client API.",
+    "popularity": 64,
+    "enabled": true
   }
 ]
