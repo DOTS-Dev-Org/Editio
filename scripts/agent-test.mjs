@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * agent-test.mjs — end-to-end: a real LLM agent, given ONLY the docs7 skill,
- * answers version-sensitive library questions by calling the docs7 CLI.
+ * agent-test.mjs — end-to-end: a real LLM agent, given ONLY the editio skill,
+ * answers version-sensitive library questions by calling the editio CLI.
  *
  *   OPENCODE_API_KEY=... node scripts/agent-test.mjs [--model deepseek-v4.1-flash]
  *
- * Verifies (a) the agent actually reaches for docs7, (b) the answers match the
+ * Verifies (a) the agent actually reaches for editio, (b) the answers match the
  * current indexed API, (c) it refuses to invent when the index has no answer.
  */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
-const CLI = join(ROOT, "cli", "bin", "docs7.mjs");
+const CLI = join(ROOT, "cli", "bin", "editio.mjs");
 
 const argv = process.argv.slice(2);
 const argOf = (n, d) => {
@@ -29,16 +29,16 @@ const KEY = process.env.OPENCODE_API_KEY || "";
 const MAX_TURNS = Number(argOf("turns", 5));
 const VERBOSE = argv.includes("--verbose");
 const ONLY = argOf("only", "");
-const SESSION = `docs7-agent-test-${Date.now().toString(36)}`;
+const SESSION = `editio-agent-test-${Date.now().toString(36)}`;
 
 if (!KEY) {
   console.error("OPENCODE_API_KEY is required");
   process.exit(2);
 }
 
-const SYSTEM = readFileSync(join(ROOT, "cli", "skills", "docs7", "SKILL.md"), "utf8").replaceAll(
+const SYSTEM = readFileSync(join(ROOT, "cli", "skills", "editio", "SKILL.md"), "utf8").replaceAll(
   "{{API_BASE}}",
-  "https://docs7-api.dotsyazilim1.workers.dev",
+  "https://editio-api.dotsyazilim1.workers.dev",
 );
 
 /* Cases: `must` = substrings the answer must contain (current API shape).
@@ -74,12 +74,12 @@ const CASES = [
   {
     id: "weak-coverage-go",
     q: "Go'da http.HandleFunc fonksiyonunun imzası nedir?",
-    must: [/weak|zayıf|docs7|dizin|index/i],
+    must: [/weak|zayıf|editio|dizin|index/i],
   },
   {
     id: "unknown-library",
     q: "Tailwind CSS v4'te @theme direktifi ile token nasıl tanımlanır? Kodu göster.",
-    must: [/index|doküman|docs7|bulunamad|not (in|found)|yok/i],
+    must: [/index|doküman|editio|bulunamad|not (in|found)|yok/i],
     mustNot: [],
     allowNoTool: false,
   },
@@ -91,11 +91,11 @@ const TOOLS = [
     function: {
       name: "bash",
       description:
-        "Run a docs7 CLI command. This is the ONLY documentation source allowed. " +
-        "Example: docs7 library \"next.js\" \"proxy middleware\"",
+        "Run an editio CLI command. This is the ONLY documentation source allowed. " +
+        "Example: editio library \"next.js\" \"proxy middleware\"",
       parameters: {
         type: "object",
-        properties: { command: { type: "string", description: "A docs7 command, e.g. docs7 docs /vercel/next.js \"proxy\"" } },
+        properties: { command: { type: "string", description: "An editio command, e.g. editio docs /vercel/next.js \"proxy\"" } },
         required: ["command"],
       },
     },
@@ -103,11 +103,11 @@ const TOOLS = [
 ];
 
 function runCli(command) {
-  // hard allowlist: only the docs7 CLI, no shell metacharacters
-  if (!/^docs7\s+[a-z]+(\s|$)/.test(command) || /[;&|`$><]/.test(command)) {
-    return Promise.resolve({ error: "Only `docs7 <command> ...` is allowed." });
+  // hard allowlist: only the editio CLI, no shell metacharacters
+  if (!/^editio\s+[a-z]+(\s|$)/.test(command) || /[;&|`$><]/.test(command)) {
+    return Promise.resolve({ error: "Only `editio <command> ...` is allowed." });
   }
-  const rest = command.replace(/^docs7\s+/, "");
+  const rest = command.replace(/^editio\s+/, "");
   const parts = rest.match(/"[^"]*"|'[^']*'|\S+/g)?.map((s) => s.replace(/^["']|["']$/g, "")) ?? [];
   return new Promise((resolve) => {
     execFile(process.execPath, [CLI, ...parts], { timeout: 45000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
@@ -127,7 +127,7 @@ async function chat(messages, tools) {
         "content-type": "application/json",
         authorization: `Bearer ${KEY}`,
         "x-opencode-session": SESSION,
-        "user-agent": "docs7-agent-test/1.0",
+        "user-agent": "editio-agent-test/1.0",
       },
       body: JSON.stringify({ model: MODEL, messages, tools, tool_choice: "auto", temperature: 0 }),
     });
@@ -187,7 +187,7 @@ let passed = 0;
 const results = [];
 const cases = ONLY ? CASES.filter((c) => c.id.includes(ONLY)) : CASES;
 
-console.log(`agent: ${MODEL}  tools: docs7 CLI only  cases: ${cases.length}\n`);
+console.log(`agent: ${MODEL}  tools: editio CLI only  cases: ${cases.length}\n`);
 
 for (const c of cases) {
   let r;
@@ -203,7 +203,7 @@ for (const c of cases) {
   console.log(`${r.pass ? "PASS" : "FAIL"}  ${r.id.padEnd(26)} calls=${r.calls.length}`);
   if (!r.pass || VERBOSE) {
     for (const cmd of r.calls) console.log(`        $ ${cmd}`);
-    const why = [!r.mustOk && "missing expected API", !r.mustNotOk && "contains stale API", !r.usedTool && "never called docs7"]
+    const why = [!r.mustOk && "missing expected API", !r.mustNotOk && "contains stale API", !r.usedTool && "never called editio"]
       .filter(Boolean)
       .join(", ");
     if (why) console.log(`        reason: ${why}`);

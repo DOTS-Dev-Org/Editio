@@ -1042,8 +1042,7 @@
       "swift book",
       "tspl",
       "swift programming language",
-      "swiftlang",
-      "swiftui"
+      "swiftlang"
     ],
     "repo": "swiftlang/swift-book",
     "docsPath": "TSPL.docc",
@@ -1636,6 +1635,1984 @@
     "maxFiles": 120,
     "notes": "docs/ markdown for the HTTP client API.",
     "popularity": 64,
+    "enabled": true
+  },
+  {
+    "id": "/tokio-rs/tokio",
+    "name": "Tokio",
+    "aliases": [
+      "tokio",
+      "tokio-rs",
+      "async rust",
+      "rust async",
+      "async runtime",
+      "tokio runtime",
+      "tokio::spawn"
+    ],
+    "repo": "tokio-rs/website",
+    "docsPath": "content/tokio",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "crates",
+      "package": "tokio"
+    },
+    "homepage": "https://tokio.rs/tokio/tutorial",
+    "urlTemplate": "https://tokio.rs/tokio/{page}",
+    "maxFiles": 120,
+    "notes": "Official Tokio guide source (tokio.rs): tutorial, topics (testing, tracing, shutdown, bridging) and glossary in content/tokio. API reference is rustdoc on docs.rs, so this entry indexes the guide, not the crate docs.",
+    "popularity": 77,
+    "enabled": true
+  },
+  {
+    "id": "/tokio-rs/axum",
+    "name": "Axum",
+    "aliases": [
+      "axum",
+      "tokio axum",
+      "axum web",
+      "axum rust",
+      "rust web framework"
+    ],
+    "repo": "tokio-rs/axum",
+    "docsPath": "axum",
+    "include": [
+      "src/docs/**/*.md",
+      "README.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "crates",
+      "package": "axum"
+    },
+    "homepage": "https://docs.rs/axum/latest/axum/",
+    "maxFiles": 80,
+    "notes": "Official markdown guides embedded in axum's rustdoc (axum/src/docs: routing, extractors, responses, middleware, error handling) plus the crate README. Full API reference stays on docs.rs.",
+    "popularity": 68,
+    "enabled": true
+  },
+  {
+    "id": "/actix/actix-web",
+    "name": "Actix Web",
+    "aliases": [
+      "actix",
+      "actix web",
+      "actix-web",
+      "actix web framework",
+      "actix rust"
+    ],
+    "repo": "actix/actix-website",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [
+      "actix/**"
+    ],
+    "license": "Apache-2.0",
+    "versionSource": {
+      "type": "crates",
+      "package": "actix-web"
+    },
+    "homepage": "https://actix.rs/docs/",
+    "urlTemplate": "https://actix.rs/docs/{page}",
+    "maxFiles": 80,
+    "notes": "Official Actix Web guide (actix.rs): getting started, URL dispatch, extractors, handlers, middleware, databases, testing, WebSockets, SSE. docs/actix/** covers the separate actor framework and is excluded.",
+    "popularity": 66,
+    "enabled": true
+  },
+  {
+    "id": "/serde-rs/serde",
+    "name": "Serde",
+    "aliases": [
+      "serde",
+      "serde-rs",
+      "serde json",
+      "serde derive",
+      "rust serialization",
+      "serialization rust"
+    ],
+    "repo": "serde-rs/serde-rs.github.io",
+    "docsPath": "_src",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [
+      "README.md",
+      "SUMMARY.md"
+    ],
+    "license": "CC-BY-SA-4.0",
+    "versionSource": {
+      "type": "crates",
+      "package": "serde"
+    },
+    "homepage": "https://serde.rs/",
+    "urlTemplate": "https://serde.rs/{page}.html",
+    "maxFiles": 80,
+    "notes": "Source of the serde.rs guide: derive, attributes, data model, custom serialization/deserialization, enum representations, no_std. Docs repo is CC-BY-SA-4.0 (crate itself is MIT OR Apache-2.0).",
+    "popularity": 65,
+    "enabled": true
+  },
+  {
+    "id": "/launchbadge/sqlx",
+    "name": "SQLx",
+    "aliases": [
+      "sqlx",
+      "sqlx rust",
+      "rust sql toolkit",
+      "rust postgres",
+      "rust sqlite",
+      "rust mysql"
+    ],
+    "repo": "launchbadge/sqlx",
+    "docsPath": "",
+    "include": [
+      "src/lib.md",
+      "README.md",
+      "FAQ.md",
+      "sqlx-cli/README.md",
+      "examples/**/README.md"
+    ],
+    "exclude": [],
+    "license": "MIT OR Apache-2.0",
+    "versionSource": {
+      "type": "crates",
+      "package": "sqlx"
+    },
+    "homepage": "https://docs.rs/sqlx/latest/sqlx/",
+    "maxFiles": 60,
+    "notes": "SQLx has no markdown manual: the API reference is rustdoc on docs.rs. This entry indexes the crate-level overview (src/lib.md, included into rustdoc), README, FAQ, sqlx-cli README and example READMEs.",
+    "popularity": 62,
+    "enabled": true
+  },
+  {
+    "id": "/gin-gonic/gin",
+    "name": "Gin",
+    "aliases": [
+      "gin",
+      "gin-gonic",
+      "gin web",
+      "go gin",
+      "gin framework"
+    ],
+    "repo": "gin-gonic/website",
+    "docsPath": "src/content/docs/en",
+    "include": [
+      "docs/**/*.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "gin-gonic/gin",
+      "tagPattern": "^v\\d+\\.\\d+\\.\\d+$"
+    },
+    "homepage": "https://gin-gonic.com/en/docs/",
+    "urlTemplate": "https://gin-gonic.com/en/{page}/",
+    "maxFiles": 150,
+    "notes": "Official Gin documentation site (gin-gonic.com), English content only: quickstart, routing, binding, rendering, middleware, logging, server config, testing, FAQ.",
+    "popularity": 73,
+    "enabled": true
+  },
+  {
+    "id": "/gofiber/fiber",
+    "name": "Fiber",
+    "aliases": [
+      "fiber",
+      "gofiber",
+      "fiber framework",
+      "go fiber",
+      "fiber web"
+    ],
+    "repo": "gofiber/fiber",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [
+      "extra/benchmarks.md"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "gofiber/fiber",
+      "tagPattern": "^v\\d+\\.\\d+\\.\\d+$"
+    },
+    "homepage": "https://docs.gofiber.io/",
+    "urlTemplate": "https://docs.gofiber.io/{page}/",
+    "maxFiles": 160,
+    "notes": "Official Fiber docs in-repo: intro/guide, full API reference (app, ctx, bind, constants, hooks, log, redirect, services, state), client, and every middleware page.",
+    "popularity": 70,
+    "enabled": true
+  },
+  {
+    "id": "/labstack/echo",
+    "name": "Echo",
+    "aliases": [
+      "echo",
+      "labstack echo",
+      "echo framework",
+      "go echo",
+      "echo go"
+    ],
+    "repo": "labstack/echox",
+    "docsPath": "site/src/content/docs",
+    "include": [
+      "index.mdx",
+      "guide/**/*.md",
+      "cookbook/**/*.md",
+      "middleware/**/*.md",
+      "middleware/**/*.mdx"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "labstack/echo",
+      "tagPattern": "^v\\d+\\.\\d+\\.\\d+$"
+    },
+    "homepage": "https://echo.labstack.com/docs",
+    "urlTemplate": "https://echo.labstack.com/{page}/",
+    "maxFiles": 120,
+    "notes": "Official Echo documentation source (labstack/echox): guide, cookbook and middleware. English content only; es/ja/pt-br/zh-cn translations are not matched by the include globs.",
+    "popularity": 64,
+    "enabled": true
+  },
+  {
+    "id": "/go-gorm/gorm",
+    "name": "GORM",
+    "aliases": [
+      "gorm",
+      "go-gorm",
+      "gorm orm",
+      "go orm",
+      "gorm.io"
+    ],
+    "repo": "go-gorm/gorm.io",
+    "docsPath": "pages",
+    "include": [
+      "docs/**/*.md",
+      "gen/**/*.md",
+      "cli/**/*.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "go-gorm/gorm",
+      "tagPattern": "^v\\d+\\.\\d+\\.\\d+$"
+    },
+    "homepage": "https://gorm.io/docs/",
+    "urlTemplate": "https://gorm.io/{page}.html",
+    "maxFiles": 120,
+    "notes": "Official GORM docs site source: English pages/docs (CRUD, query, associations, hooks, migrations, transactions, security), pages/gen and pages/cli. Localized pages/<lang>/ trees are excluded by the include globs. gorm.io repo has no LICENSE file; content is the MIT-licensed GORM project's docs.",
+    "popularity": 69,
+    "enabled": true
+  },
+  {
+    "id": "/spf13/cobra",
+    "name": "Cobra",
+    "aliases": [
+      "cobra",
+      "spf13 cobra",
+      "go cli",
+      "cobra cli",
+      "go cobra",
+      "cobra command"
+    ],
+    "repo": "spf13/cobra",
+    "docsPath": "site/content",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [
+      "projects_using_cobra.md"
+    ],
+    "license": "Apache-2.0",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "spf13/cobra",
+      "tagPattern": "^v\\d+\\.\\d+\\.\\d+$"
+    },
+    "homepage": "https://cobra.dev/docs/",
+    "maxFiles": 60,
+    "notes": "Official Cobra docs source in site/content: user guide, active help, shell completions and doc generation. source_url falls back to the GitHub blob because cobra.dev has been rebuilt and the old paths 404.",
+    "popularity": 63,
+    "enabled": true
+  },
+  {
+    "id": "/tailwindlabs/tailwindcss.com",
+    "name": "Tailwind CSS",
+    "aliases": [
+      "tailwind",
+      "tailwindcss",
+      "tailwind css",
+      "utility css",
+      "tw"
+    ],
+    "repo": "tailwindlabs/tailwindcss.com",
+    "docsPath": "src/docs",
+    "include": [
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "blog/**"
+    ],
+    "license": "Proprietary (Tailwind Labs docs)",
+    "versionSource": {
+      "type": "npm",
+      "package": "tailwindcss"
+    },
+    "homepage": "https://tailwindcss.com/docs",
+    "urlTemplate": "https://tailwindcss.com/docs/{page}",
+    "maxFiles": 300,
+    "description": "Utility-first CSS framework; official documentation source.",
+    "notes": "Official tailwindcss.com documentation repo. The docs repo is not open-source licensed (source is published for fixes), so it carries a proprietary license note.",
+    "popularity": 88,
+    "enabled": true
+  },
+  {
+    "id": "/shadcn-ui/ui",
+    "name": "shadcn/ui",
+    "aliases": [
+      "shadcn",
+      "shadcn ui",
+      "shadcn/ui",
+      "radix components",
+      "ui components"
+    ],
+    "repo": "shadcn-ui/ui",
+    "docsPath": "apps/v4/content/docs",
+    "include": [
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "changelog/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "shadcn"
+    },
+    "homepage": "https://ui.shadcn.com/docs",
+    "urlTemplate": "https://ui.shadcn.com/docs/{page}",
+    "maxFiles": 250,
+    "description": "Copy-paste React component collection built on Radix UI and Tailwind CSS.",
+    "notes": "Official shadcn/ui docs (apps/v4/content/docs). Components, forms, dark mode, RTL, registry and installation guides.",
+    "popularity": 86,
+    "enabled": true
+  },
+  {
+    "id": "/radix-ui/website",
+    "name": "Radix UI",
+    "aliases": [
+      "radix",
+      "radix ui",
+      "radix primitives",
+      "radix-ui"
+    ],
+    "repo": "radix-ui/website",
+    "docsPath": "data/primitives/docs",
+    "include": [
+      "**/*.mdx"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "radix-ui"
+    },
+    "homepage": "https://www.radix-ui.com/primitives/docs/overview/introduction",
+    "urlTemplate": "https://www.radix-ui.com/primitives/docs/{page}",
+    "maxFiles": 200,
+    "description": "Unstyled, accessible React primitives.",
+    "notes": "Official radix-ui.com primitives docs: components, guides, overview and utilities.",
+    "popularity": 78,
+    "enabled": true
+  },
+  {
+    "id": "/TanStack/router",
+    "name": "TanStack Router",
+    "aliases": [
+      "tanstack router",
+      "tanstack-router",
+      "react router tanstack",
+      "type-safe router"
+    ],
+    "repo": "TanStack/router",
+    "docsPath": "docs/router",
+    "include": [
+      "**/*.md",
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "eslint/**",
+      "assets/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "@tanstack/react-router"
+    },
+    "homepage": "https://tanstack.com/router/latest/docs/overview",
+    "urlTemplate": "https://tanstack.com/router/latest/docs/{page}",
+    "maxFiles": 300,
+    "description": "Type-safe client-first router and full-stack framework for React.",
+    "notes": "Official TanStack Router docs: framework/react guides, routing, API, how-to and integrations.",
+    "popularity": 74,
+    "enabled": true
+  },
+  {
+    "id": "/reduxjs/redux-toolkit",
+    "name": "Redux Toolkit",
+    "aliases": [
+      "redux toolkit",
+      "rtk",
+      "redux-toolkit",
+      "redux",
+      "rtk query"
+    ],
+    "repo": "reduxjs/redux-toolkit",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md",
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "assets/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "@reduxjs/toolkit"
+    },
+    "homepage": "https://redux-toolkit.js.org/",
+    "urlTemplate": "https://redux-toolkit.js.org/{page}",
+    "maxFiles": 250,
+    "description": "Official, opinionated Redux toolset with RTK Query.",
+    "notes": "Official Redux Toolkit docs: introduction, usage, API, RTK Query and tutorials.",
+    "popularity": 80,
+    "enabled": true
+  },
+  {
+    "id": "/motiondivision/motion",
+    "name": "Motion (Framer Motion)",
+    "aliases": [
+      "motion",
+      "framer motion",
+      "framer-motion",
+      "motion one",
+      "animations"
+    ],
+    "repo": "motiondivision/motion",
+    "docsPath": "packages",
+    "include": [
+      "**/README.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "motion"
+    },
+    "homepage": "https://motion.dev/docs",
+    "maxFiles": 80,
+    "description": "Animation library for React and JavaScript (formerly Framer Motion).",
+    "notes": "The motion.dev site content is not published as a docs repo; this indexes the official monorepo READMEs (motion, framer-motion, motion-dom, motion-utils). Source links fall back to the GitHub blob URL (correct file extension).",
+    "popularity": 72,
+    "enabled": true
+  },
+  {
+    "id": "/mrdoob/three.js",
+    "name": "Three.js",
+    "aliases": [
+      "three",
+      "threejs",
+      "three.js",
+      "webgl",
+      "webgpu"
+    ],
+    "repo": "mrdoob/three.js",
+    "docsPath": "docs/pages",
+    "include": [
+      "**/*.html.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "three"
+    },
+    "homepage": "https://threejs.org/docs/",
+    "urlTemplate": "https://threejs.org/docs/{page}",
+    "maxFiles": 300,
+    "description": "Cross-browser WebGL/WebGPU 3D library.",
+    "notes": "Official three.js docs pages are published as Markdown companions (*.html.md) next to the HTML pages; markdown parser handles them.",
+    "popularity": 76,
+    "enabled": true
+  },
+  {
+    "id": "/pmndrs/react-three-fiber",
+    "name": "React Three Fiber",
+    "aliases": [
+      "react three fiber",
+      "r3f",
+      "react-three-fiber",
+      "three react"
+    ],
+    "repo": "pmndrs/react-three-fiber",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md",
+      "**/*.mdx"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "@react-three/fiber"
+    },
+    "homepage": "https://r3f.docs.pmnd.rs/",
+    "urlTemplate": "https://r3f.docs.pmnd.rs/{page}",
+    "maxFiles": 150,
+    "description": "React renderer for Three.js.",
+    "notes": "Official React Three Fiber docs: API, hooks, guides and advanced patterns.",
+    "popularity": 68,
+    "enabled": true
+  },
+  {
+    "id": "/colinhacks/zod",
+    "name": "Zod",
+    "aliases": [
+      "zod",
+      "zod v4",
+      "schema validation",
+      "typescript validation"
+    ],
+    "repo": "colinhacks/zod",
+    "docsPath": "packages/docs/content",
+    "include": [
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "blog/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "zod"
+    },
+    "homepage": "https://zod.dev/",
+    "urlTemplate": "https://zod.dev/{page}",
+    "maxFiles": 150,
+    "description": "TypeScript-first schema validation with static type inference.",
+    "notes": "Official Zod docs (packages/docs/content), including v4 guides, API, error handling and JSON Schema.",
+    "popularity": 82,
+    "enabled": true
+  },
+  {
+    "id": "/pydantic/pydantic",
+    "name": "Pydantic",
+    "aliases": [
+      "pydantic",
+      "pydantic v2",
+      "python validation",
+      "settings management"
+    ],
+    "repo": "pydantic/pydantic",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [
+      "blog/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "pypi",
+      "package": "pydantic"
+    },
+    "homepage": "https://docs.pydantic.dev/latest/",
+    "urlTemplate": "https://docs.pydantic.dev/latest/{page}",
+    "maxFiles": 300,
+    "description": "Data validation using Python type hints (v2).",
+    "notes": "Official Pydantic v2 docs: concepts, API, integrations, migration and examples.",
+    "popularity": 84,
+    "enabled": true
+  },
+  {
+    "id": "/trpc/trpc",
+    "name": "tRPC",
+    "aliases": [
+      "trpc",
+      "typesafe api",
+      "end-to-end typesafe",
+      "trpc v11"
+    ],
+    "repo": "trpc/trpc",
+    "docsPath": "www/v11/docs",
+    "include": [
+      "**/*.md",
+      "**/*.mdx"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "@trpc/server"
+    },
+    "homepage": "https://trpc.io/docs/",
+    "urlTemplate": "https://trpc.io/docs/{page}",
+    "maxFiles": 200,
+    "description": "End-to-end typesafe APIs for TypeScript.",
+    "notes": "Official tRPC v11 docs (www/v11/docs): quickstart, routers, procedures, React/Next.js clients, links and subscriptions.",
+    "popularity": 70,
+    "enabled": true
+  },
+  {
+    "id": "/nextauthjs/next-auth",
+    "name": "Auth.js (NextAuth v5)",
+    "aliases": [
+      "auth.js",
+      "authjs",
+      "nextauth",
+      "next-auth",
+      "next auth",
+      "authentication"
+    ],
+    "repo": "nextauthjs/next-auth",
+    "docsPath": "docs/pages",
+    "include": [
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "blog/**"
+    ],
+    "license": "ISC",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "nextauthjs/next-auth",
+      "tagPattern": "^next-auth@5"
+    },
+    "homepage": "https://authjs.dev/",
+    "urlTemplate": "https://authjs.dev/{page}",
+    "maxFiles": 250,
+    "description": "Authentication for the web, NextAuth v5 / Auth.js.",
+    "notes": "Official Auth.js docs (docs/pages): getting started, concepts, guides, reference (OAuth providers, adapters, database models). Version source tracks next-auth@5 beta tags.",
+    "popularity": 72,
+    "enabled": true
+  },
+  {
+    "id": "/clerk/clerk-docs",
+    "name": "Clerk",
+    "aliases": [
+      "clerk",
+      "clerk auth",
+      "clerk authentication",
+      "clerk nextjs"
+    ],
+    "repo": "clerk/clerk-docs",
+    "docsPath": "docs",
+    "include": [
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "_partials/**",
+      "_tooltips/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "@clerk/nextjs"
+    },
+    "homepage": "https://clerk.com/docs",
+    "urlTemplate": "https://clerk.com/docs/{page}",
+    "maxFiles": 300,
+    "description": "Authentication and user management platform.",
+    "notes": "Official public mirror of Clerk documentation (clerk.com/docs): Next.js/React quickstarts, components, backend SDKs, organizations and billing.",
+    "popularity": 66,
+    "enabled": true
+  },
+  {
+    "id": "/better-auth/better-auth",
+    "name": "Better Auth",
+    "aliases": [
+      "better auth",
+      "better-auth",
+      "typescript auth",
+      "auth framework"
+    ],
+    "repo": "better-auth/better-auth",
+    "docsPath": "docs/content/docs",
+    "include": [
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "ai-resources/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "better-auth"
+    },
+    "homepage": "https://www.better-auth.com/docs",
+    "urlTemplate": "https://www.better-auth.com/docs/{page}",
+    "maxFiles": 250,
+    "description": "Comprehensive authentication framework for TypeScript.",
+    "notes": "Official Better Auth docs: installation, concepts, adapters, plugins and integrations.",
+    "popularity": 62,
+    "enabled": true
+  },
+  {
+    "id": "/android/compose",
+    "name": "Jetpack Compose",
+    "aliases": [
+      "jetpack compose",
+      "compose",
+      "android compose",
+      "compose ui"
+    ],
+    "repo": "android/compose-samples",
+    "docsPath": "",
+    "include": [
+      "**/README.md"
+    ],
+    "exclude": [],
+    "license": "Apache-2.0",
+    "versionSource": {
+      "type": "static",
+      "package": ""
+    },
+    "homepage": "https://developer.android.com/develop/ui/compose",
+    "maxFiles": 40,
+    "description": "Android's modern declarative UI toolkit, with official Compose samples.",
+    "notes": "Google's official compose-samples repo READMEs (Jetchat, Jetsnack, Jetcaster, JetNews, JetLagged, Reply). The developer.android.com docs source is not public; versions are static. Source links fall back to the GitHub blob URL (correct file extension).",
+    "popularity": 78,
+    "enabled": true
+  },
+  {
+    "id": "/expo/expo",
+    "name": "Expo",
+    "aliases": [
+      "expo",
+      "expo router",
+      "react native expo",
+      "eas"
+    ],
+    "repo": "expo/expo",
+    "docsPath": "docs/pages",
+    "include": [
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "_partials/**",
+      "versions/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "expo"
+    },
+    "homepage": "https://docs.expo.dev/",
+    "urlTemplate": "https://docs.expo.dev/{page}",
+    "maxFiles": 300,
+    "description": "React Native framework and developer platform.",
+    "notes": "Official Expo docs (docs/pages): get started, Expo Router, development builds, EAS, SDK and guides.",
+    "popularity": 76,
+    "enabled": true
+  },
+  {
+    "id": "/tauri-apps/tauri",
+    "name": "Tauri v2",
+    "aliases": [
+      "tauri",
+      "tauri v2",
+      "tauri app",
+      "desktop app rust"
+    ],
+    "repo": "tauri-apps/tauri-docs",
+    "docsPath": "src/content/docs",
+    "include": [
+      "**/*.md",
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "de/**",
+      "es/**",
+      "fr/**",
+      "ja/**",
+      "zh-cn/**",
+      "blog/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "@tauri-apps/api"
+    },
+    "homepage": "https://v2.tauri.app/",
+    "urlTemplate": "https://v2.tauri.app/{page}",
+    "maxFiles": 300,
+    "description": "Build smaller, faster, more secure desktop and mobile apps with Rust.",
+    "notes": "Official Tauri v2 docs branch (tauri-docs v2): start, develop, plugin, reference and distribution guides. Translations excluded.",
+    "popularity": 70,
+    "enabled": true
+  },
+  {
+    "id": "/AvaloniaUI/Avalonia",
+    "name": "Avalonia UI",
+    "aliases": [
+      "avalonia",
+      "avalonia ui",
+      "avalonia xaml",
+      "dotnet desktop ui"
+    ],
+    "repo": "AvaloniaUI/avalonia-docs",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md",
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "community-translations/**"
+    ],
+    "license": "Unlicensed docs (AvaloniaUI)",
+    "versionSource": {
+      "type": "nuget",
+      "package": "Avalonia"
+    },
+    "homepage": "https://docs.avaloniaui.net/",
+    "urlTemplate": "https://docs.avaloniaui.net/docs/{page}",
+    "maxFiles": 300,
+    "description": "Cross-platform .NET UI framework (XAML).",
+    "notes": "Official Avalonia documentation: get started, XAML, data binding, styling, custom controls, deployment and platform guides. The docs repo has no license file.",
+    "popularity": 55,
+    "enabled": true
+  },
+  {
+    "id": "/stripe/stripe-node",
+    "name": "Stripe Node.js SDK",
+    "aliases": [
+      "stripe",
+      "stripe node",
+      "stripe sdk",
+      "stripe payments",
+      "stripe api"
+    ],
+    "repo": "stripe/stripe-node",
+    "docsPath": "",
+    "include": [
+      "README.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "stripe"
+    },
+    "homepage": "https://docs.stripe.com/api",
+    "maxFiles": 20,
+    "description": "Official Stripe Node.js server SDK.",
+    "notes": "Stripe's full docs source is not public; this indexes the official stripe-node README (usage, API versioning, webhooks, TypeScript types). Pair with the Stripe React entry for client-side Payment Element docs. Source links fall back to the GitHub blob URL (correct file extension).",
+    "popularity": 82,
+    "enabled": true
+  },
+  {
+    "id": "/stripe/react-stripe-js",
+    "name": "Stripe React SDK",
+    "aliases": [
+      "react stripe",
+      "stripe react",
+      "stripe elements",
+      "payment element",
+      "stripe.js"
+    ],
+    "repo": "stripe/react-stripe-js",
+    "docsPath": "",
+    "include": [
+      "README.md",
+      "docs/**/*.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "@stripe/react-stripe-js"
+    },
+    "homepage": "https://docs.stripe.com/payments/payment-element",
+    "maxFiles": 40,
+    "description": "React components for Stripe.js and the Payment Element.",
+    "notes": "Official react-stripe-js README and docs/ migration guide; use with stripe-node for server-side payment intents. Source links fall back to the GitHub blob URL (correct file extension).",
+    "popularity": 74,
+    "enabled": true
+  },
+  {
+    "id": "/cloudflare/workers",
+    "name": "Cloudflare Workers",
+    "aliases": [
+      "cloudflare workers",
+      "workers",
+      "wrangler",
+      "workerd",
+      "cloudflare"
+    ],
+    "repo": "cloudflare/cloudflare-docs",
+    "docsPath": "src/content/docs/workers",
+    "include": [
+      "**/*.md",
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "**/changelog/**"
+    ],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "npm",
+      "package": "wrangler"
+    },
+    "homepage": "https://developers.cloudflare.com/workers/",
+    "urlTemplate": "https://developers.cloudflare.com/workers/{page}",
+    "maxFiles": 300,
+    "description": "Serverless platform running on Cloudflare's edge, with Wrangler CLI.",
+    "notes": "Official Cloudflare docs source (workers): get started, runtime APIs, bindings, frameworks, Wrangler, testing and observability.",
+    "popularity": 78,
+    "enabled": true
+  },
+  {
+    "id": "/honojs/hono",
+    "name": "Hono",
+    "aliases": [
+      "hono",
+      "hono.dev",
+      "edge framework",
+      "cloudflare hono"
+    ],
+    "repo": "honojs/website",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "hono"
+    },
+    "homepage": "https://hono.dev/docs",
+    "urlTemplate": "https://hono.dev/docs/{page}",
+    "maxFiles": 250,
+    "description": "Ultrafast web framework for the edge.",
+    "notes": "Official Hono website docs (docs/): routing, middleware, helpers, JSX, testing and platform guides.",
+    "popularity": 72,
+    "enabled": true
+  },
+  {
+    "id": "/docker/compose",
+    "name": "Docker Compose",
+    "aliases": [
+      "docker compose",
+      "compose",
+      "docker-compose",
+      "compose file",
+      "docker"
+    ],
+    "repo": "docker/docs",
+    "docsPath": "content/manuals/compose",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "Apache-2.0",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "docker/compose",
+      "tagPattern": "^v\\d+\\.\\d+\\.\\d+$"
+    },
+    "homepage": "https://docs.docker.com/compose/",
+    "urlTemplate": "https://docs.docker.com/compose/{page}",
+    "maxFiles": 120,
+    "description": "Define and run multi-container applications with Docker.",
+    "notes": "Official Docker docs repository, Compose manual: how-tos, concepts, Compose file reference, profiles and production guidance.",
+    "popularity": 80,
+    "enabled": true
+  },
+  {
+    "id": "/kubernetes/kubernetes",
+    "name": "Kubernetes",
+    "aliases": [
+      "kubernetes",
+      "k8s",
+      "kubectl",
+      "container orchestration",
+      "cluster"
+    ],
+    "repo": "kubernetes/website",
+    "docsPath": "content/en/docs",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [
+      "**/contribute/**"
+    ],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "kubernetes/kubernetes",
+      "tagPattern": "^v\\d+\\.\\d+\\.\\d+$"
+    },
+    "homepage": "https://kubernetes.io/docs/home/",
+    "urlTemplate": "https://kubernetes.io/docs/{page}",
+    "maxFiles": 300,
+    "description": "Production-grade container orchestration.",
+    "notes": "Official Kubernetes website docs (content/en/docs): concepts, tasks, tutorials, reference and setup. Large docs tree is capped at maxFiles.",
+    "popularity": 85,
+    "enabled": true
+  },
+  {
+    "id": "/supabase/supabase",
+    "name": "Supabase",
+    "aliases": [
+      "supabase",
+      "supabase js",
+      "supabase-js",
+      "postgres backend",
+      "realtime"
+    ],
+    "repo": "supabase/supabase",
+    "docsPath": "apps/docs/content",
+    "include": [
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "_partials/**",
+      "**/changelog/**"
+    ],
+    "license": "Apache-2.0",
+    "versionSource": {
+      "type": "npm",
+      "package": "@supabase/supabase-js"
+    },
+    "homepage": "https://supabase.com/docs",
+    "urlTemplate": "https://supabase.com/docs/{page}",
+    "maxFiles": 300,
+    "description": "Open-source Firebase alternative: Postgres, Auth, Realtime, Storage, Edge Functions.",
+    "notes": "Official Supabase docs (apps/docs/content): guides, reference for JavaScript client, Auth, Database, Realtime, Storage and Edge Functions.",
+    "popularity": 82,
+    "enabled": true
+  },
+  {
+    "id": "/sqlalchemy/sqlalchemy",
+    "name": "SQLAlchemy",
+    "aliases": [
+      "sqlalchemy",
+      "sqlalchemy 2",
+      "python orm",
+      "sql toolkit",
+      "alembic sqlalchemy"
+    ],
+    "repo": "sqlalchemy/sqlalchemy",
+    "docsPath": "doc/build",
+    "include": [
+      "**/*.rst"
+    ],
+    "exclude": [
+      "changelog/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "pypi",
+      "package": "sqlalchemy"
+    },
+    "homepage": "https://docs.sqlalchemy.org/en/latest/",
+    "urlTemplate": "https://docs.sqlalchemy.org/en/latest/{page}",
+    "maxFiles": 300,
+    "description": "Python SQL toolkit and Object Relational Mapper (2.0+).",
+    "notes": "Official SQLAlchemy 2.0 documentation source (doc/build, reStructuredText): ORM, Core, dialects, engine and migration guidance.",
+    "popularity": 80,
+    "enabled": true
+  },
+  {
+    "id": "/sqlalchemy/alembic",
+    "name": "Alembic",
+    "aliases": [
+      "alembic",
+      "sqlalchemy migrations",
+      "database migrations",
+      "alembic revision"
+    ],
+    "repo": "sqlalchemy/alembic",
+    "docsPath": "docs/build",
+    "include": [
+      "**/*.rst"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "pypi",
+      "package": "alembic"
+    },
+    "homepage": "https://alembic.sqlalchemy.org/en/latest/",
+    "urlTemplate": "https://alembic.sqlalchemy.org/en/latest/{page}",
+    "maxFiles": 120,
+    "description": "Database migrations for SQLAlchemy.",
+    "notes": "Official Alembic docs (docs/build, reStructuredText): tutorial, autogenerate, operations, branching and Cookbook.",
+    "popularity": 64,
+    "enabled": true
+  },
+  {
+    "id": "/Automattic/mongoose",
+    "name": "Mongoose",
+    "aliases": [
+      "mongoose",
+      "mongoosejs",
+      "mongodb odm",
+      "mongodb node"
+    ],
+    "repo": "Automattic/mongoose",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [
+      "js/**",
+      "css/**",
+      "images/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "mongoose"
+    },
+    "homepage": "https://mongoosejs.com/docs/",
+    "urlTemplate": "https://mongoosejs.com/docs/{page}",
+    "maxFiles": 250,
+    "description": "Elegant MongoDB object modeling for Node.js.",
+    "notes": "Official Mongoose docs: schemas, models, documents, queries, validation, middleware, population and transactions.",
+    "popularity": 74,
+    "enabled": true
+  },
+  {
+    "id": "/firebase/firebase-js-sdk",
+    "name": "Firebase JS SDK",
+    "aliases": [
+      "firebase",
+      "firebase js",
+      "firebase v9",
+      "firebase modular",
+      "firestore"
+    ],
+    "repo": "firebase/firebase-js-sdk",
+    "docsPath": "packages",
+    "include": [
+      "**/README.md"
+    ],
+    "exclude": [
+      "**/node_modules/**"
+    ],
+    "license": "Apache-2.0",
+    "versionSource": {
+      "type": "npm",
+      "package": "firebase"
+    },
+    "homepage": "https://firebase.google.com/docs/web/setup",
+    "maxFiles": 120,
+    "description": "Firebase JavaScript SDK (v9+ modular API).",
+    "notes": "Firebase product docs are not open source; this indexes the official monorepo package READMEs (firebase umbrella, auth, firestore, database, functions, storage, messaging, analytics, AI). Source links fall back to the GitHub blob URL (correct file extension).",
+    "popularity": 80,
+    "enabled": true
+  },
+  {
+    "id": "/vercel/ai",
+    "name": "Vercel AI SDK",
+    "aliases": [
+      "ai sdk",
+      "vercel ai",
+      "vercel ai sdk",
+      "ai-sdk",
+      "useChat"
+    ],
+    "repo": "vercel/ai",
+    "docsPath": "content",
+    "include": [
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "cookbook/**"
+    ],
+    "license": "Apache-2.0",
+    "versionSource": {
+      "type": "npm",
+      "package": "ai"
+    },
+    "homepage": "https://ai-sdk.dev/docs",
+    "urlTemplate": "https://ai-sdk.dev/{page}",
+    "maxFiles": 300,
+    "description": "TypeScript toolkit for building AI applications and agents.",
+    "notes": "Official AI SDK docs (content/docs and content/providers): generateText/streamText, tools, agents, UI hooks, provider integrations.",
+    "popularity": 78,
+    "enabled": true
+  },
+  {
+    "id": "/langchain-ai/langchain",
+    "name": "LangChain",
+    "aliases": [
+      "langchain",
+      "lang chain",
+      "llm framework",
+      "langchain python",
+      "langchain js"
+    ],
+    "repo": "langchain-ai/docs",
+    "docsPath": "src/oss/langchain",
+    "include": [
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "**/changelog*.mdx"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "pypi",
+      "package": "langchain"
+    },
+    "homepage": "https://docs.langchain.com/oss/python/langchain/overview",
+    "urlTemplate": "https://docs.langchain.com/oss/python/langchain/{page}",
+    "maxFiles": 200,
+    "description": "Framework for building LLM-powered applications and agents.",
+    "notes": "Official unified LangChain docs repo (langchain-ai/docs), OSS LangChain section: agents, models, messages, tools, retrieval, memory, streaming and MCP.",
+    "popularity": 84,
+    "enabled": true
+  },
+  {
+    "id": "/langchain-ai/langgraph",
+    "name": "LangGraph",
+    "aliases": [
+      "langgraph",
+      "lang graph",
+      "stateful agents",
+      "agent graphs"
+    ],
+    "repo": "langchain-ai/docs",
+    "docsPath": "src/oss/langgraph",
+    "include": [
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "**/changelog*.mdx"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "pypi",
+      "package": "langgraph"
+    },
+    "homepage": "https://docs.langchain.com/oss/python/langgraph/overview",
+    "urlTemplate": "https://docs.langchain.com/oss/python/langgraph/{page}",
+    "maxFiles": 150,
+    "description": "Low-level orchestration framework for stateful, multi-actor LLM agents.",
+    "notes": "Official unified LangChain docs repo, OSS LangGraph section: graph API, state, checkpointers, interrupts, persistence, streaming and deployment.",
+    "popularity": 76,
+    "enabled": true
+  },
+  {
+    "id": "/run-llama/llama_index",
+    "name": "LlamaIndex",
+    "aliases": [
+      "llamaindex",
+      "llama index",
+      "rag framework",
+      "document agents",
+      "llama-index"
+    ],
+    "repo": "run-llama/llama_index",
+    "docsPath": "docs/src/content/docs/framework",
+    "include": [
+      "**/*.md",
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "**/CHANGELOG.md",
+      "**/CONTRIBUTING.md",
+      "**/changes/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "pypi",
+      "package": "llama-index"
+    },
+    "homepage": "https://docs.llamaindex.ai/en/stable/",
+    "urlTemplate": "https://docs.llamaindex.ai/en/stable/{page}",
+    "maxFiles": 300,
+    "description": "Data framework for LLM applications and RAG.",
+    "notes": "Official LlamaIndex framework docs (docs/src/content/docs/framework): understanding, module guides, workflows, use cases and optimizing.",
+    "popularity": 72,
+    "enabled": true
+  },
+  {
+    "id": "/openai/openai-node",
+    "name": "OpenAI SDK",
+    "aliases": [
+      "openai",
+      "openai sdk",
+      "openai node",
+      "openai api",
+      "gpt api"
+    ],
+    "repo": "openai/openai-node",
+    "docsPath": "",
+    "include": [
+      "README.md",
+      "docs/**/*.md",
+      "examples/**/*.md"
+    ],
+    "exclude": [],
+    "license": "Apache-2.0",
+    "versionSource": {
+      "type": "npm",
+      "package": "openai"
+    },
+    "homepage": "https://platform.openai.com/docs",
+    "maxFiles": 120,
+    "description": "Official OpenAI JavaScript/TypeScript SDK.",
+    "notes": "Official openai-node README, docs/ and examples/: responses, streaming, tools, structured outputs, realtime, webhooks, Azure and Bedrock. Source links fall back to the GitHub blob URL (correct file extension).",
+    "popularity": 90,
+    "enabled": true
+  },
+  {
+    "id": "/anthropics/anthropic-sdk-python",
+    "name": "Anthropic SDK",
+    "aliases": [
+      "anthropic",
+      "anthropic sdk",
+      "claude api",
+      "claude sdk",
+      "anthropic-ai"
+    ],
+    "repo": "anthropics/anthropic-sdk-python",
+    "docsPath": "",
+    "include": [
+      "README.md",
+      "helpers.md",
+      "api.md"
+    ],
+    "exclude": [],
+    "license": "Apache-2.0",
+    "versionSource": {
+      "type": "pypi",
+      "package": "anthropic"
+    },
+    "homepage": "https://docs.anthropic.com/en/api/overview",
+    "maxFiles": 60,
+    "description": "Official Anthropic Python SDK for the Claude API.",
+    "notes": "Official anthropic-sdk-python README, helpers and generated api.md reference: messages, streaming, tool use, batches, files and beta features. Source links fall back to the GitHub blob URL (correct file extension).",
+    "popularity": 88,
+    "enabled": true
+  },
+  {
+    "id": "/google/genai",
+    "name": "Google Gen AI SDK",
+    "aliases": [
+      "google genai",
+      "genai",
+      "gemini api",
+      "google ai",
+      "gemini sdk"
+    ],
+    "repo": "googleapis/js-genai",
+    "docsPath": "",
+    "include": [
+      "README.md",
+      "docs/**/*.html"
+    ],
+    "exclude": [],
+    "license": "Apache-2.0",
+    "versionSource": {
+      "type": "npm",
+      "package": "@google/genai"
+    },
+    "homepage": "https://ai.google.dev/gemini-api/docs",
+    "maxFiles": 250,
+    "description": "Official Google Gen AI SDK for the Gemini API and Vertex AI.",
+    "notes": "Official googleapis/js-genai README and TypeDoc HTML reference (docs/classes, docs/interfaces, docs/functions). Requires the HTML parser. Source links fall back to the GitHub blob URL because the TypeDoc Pages path (release_docs/classes/*.html) does not include the docs/ prefix used in the repository.",
+    "popularity": 84,
+    "enabled": true
+  },
+  {
+    "id": "/modelcontextprotocol/modelcontextprotocol",
+    "name": "Model Context Protocol",
+    "aliases": [
+      "mcp",
+      "model context protocol",
+      "mcp sdk",
+      "mcp server",
+      "mcp client"
+    ],
+    "repo": "modelcontextprotocol/modelcontextprotocol",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md",
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "community/**",
+      "seps/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "@modelcontextprotocol/sdk"
+    },
+    "homepage": "https://modelcontextprotocol.io/",
+    "urlTemplate": "https://modelcontextprotocol.io/{page}",
+    "maxFiles": 250,
+    "description": "Open protocol for connecting AI models to tools and data (MCP).",
+    "notes": "Official MCP docs and specification source (docs/docs, docs/specification): concepts, servers, clients, transports, authorization and versioned spec.",
+    "popularity": 74,
+    "enabled": true
+  },
+  {
+    "id": "/ollama/ollama",
+    "name": "Ollama",
+    "aliases": [
+      "ollama",
+      "ollama sdk",
+      "ollama api",
+      "local llm",
+      "ollama js",
+      "ollama python"
+    ],
+    "repo": "ollama/ollama",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md",
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "**/images/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "ollama/ollama",
+      "tagPattern": "^v\\d+\\.\\d+\\.\\d+$"
+    },
+    "homepage": "https://docs.ollama.com/",
+    "urlTemplate": "https://docs.ollama.com/{page}",
+    "maxFiles": 200,
+    "description": "Run, manage and serve large language models locally.",
+    "notes": "Official Ollama docs (docs/): API, CLI, Modelfile, context length, GPU, Docker, integrations and cloud. Covers the HTTP API used by ollama-js and ollama-python.",
+    "popularity": 76,
+    "enabled": true
+  },
+  {
+    "id": "/vllm-project/vllm",
+    "name": "vLLM",
+    "aliases": [
+      "vllm",
+      "vllm serving",
+      "llm inference",
+      "paged attention",
+      "openai compatible server"
+    ],
+    "repo": "vllm-project/vllm",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [
+      "**/assets/**"
+    ],
+    "license": "Apache-2.0",
+    "versionSource": {
+      "type": "pypi",
+      "package": "vllm"
+    },
+    "homepage": "https://docs.vllm.ai/en/latest/",
+    "urlTemplate": "https://docs.vllm.ai/en/latest/{page}",
+    "maxFiles": 300,
+    "description": "High-throughput, memory-efficient LLM inference and serving engine.",
+    "notes": "Official vLLM docs: getting started, configuration, serving (OpenAI-compatible server), models, quantization, LoRA, distributed inference and benchmarks.",
+    "popularity": 70,
+    "enabled": true
+  },
+  {
+    "id": "/ggml-org/llama.cpp",
+    "name": "llama.cpp",
+    "aliases": [
+      "llama.cpp",
+      "llamacpp",
+      "ggml",
+      "gguf",
+      "local inference c++"
+    ],
+    "repo": "ggml-org/llama.cpp",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "ggml-org/llama.cpp",
+      "tagPattern": "^v\\d+\\.\\d+\\.\\d+"
+    },
+    "homepage": "https://github.com/ggml-org/llama.cpp",
+    "maxFiles": 120,
+    "description": "LLM inference in C/C++ with GGUF quantization.",
+    "notes": "Official llama.cpp docs (docs/): build, install, Docker, multimodal, function calling, speculative decoding, backends and server usage. Source links fall back to the GitHub blob URL (correct file extension).",
+    "popularity": 68,
+    "enabled": true
+  },
+  {
+    "id": "/abetlen/llama-cpp-python",
+    "name": "llama-cpp-python",
+    "aliases": [
+      "llama-cpp-python",
+      "llama cpp python",
+      "llamacpp python",
+      "python gguf"
+    ],
+    "repo": "abetlen/llama-cpp-python",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [
+      "changelog.md"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "pypi",
+      "package": "llama-cpp-python"
+    },
+    "homepage": "https://llama-cpp-python.readthedocs.io/",
+    "urlTemplate": "https://llama-cpp-python.readthedocs.io/en/latest/{page}",
+    "maxFiles": 120,
+    "description": "Python bindings for llama.cpp.",
+    "notes": "Official llama-cpp-python docs: installation, API reference, OpenAI-compatible server, chat formats, function calling and multimodal.",
+    "popularity": 60,
+    "enabled": true
+  },
+  {
+    "id": "/huggingface/transformers",
+    "name": "Hugging Face Transformers",
+    "aliases": [
+      "transformers",
+      "huggingface",
+      "hugging face",
+      "hf transformers",
+      "pretrained models"
+    ],
+    "repo": "huggingface/transformers",
+    "docsPath": "docs/source/en",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [
+      "**/community_integrations/**",
+      "**/quantization/**"
+    ],
+    "license": "Apache-2.0",
+    "versionSource": {
+      "type": "pypi",
+      "package": "transformers"
+    },
+    "homepage": "https://huggingface.co/docs/transformers",
+    "urlTemplate": "https://huggingface.co/docs/transformers/{page}",
+    "maxFiles": 300,
+    "description": "State-of-the-art pretrained models for NLP, vision, audio and multimodal tasks.",
+    "notes": "Official Transformers docs (docs/source/en): quicktour, task guides, model docs, generation, training, quantization and chat templating.",
+    "popularity": 82,
+    "enabled": true
+  },
+  {
+    "id": "/huggingface/diffusers",
+    "name": "Hugging Face Diffusers",
+    "aliases": [
+      "diffusers",
+      "huggingface diffusers",
+      "stable diffusion",
+      "image generation",
+      "diffusion models"
+    ],
+    "repo": "huggingface/diffusers",
+    "docsPath": "docs/source/en",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "Apache-2.0",
+    "versionSource": {
+      "type": "pypi",
+      "package": "diffusers"
+    },
+    "homepage": "https://huggingface.co/docs/diffusers",
+    "urlTemplate": "https://huggingface.co/docs/diffusers/{page}",
+    "maxFiles": 300,
+    "description": "State-of-the-art diffusion models for image, video and audio generation.",
+    "notes": "Official Diffusers docs (docs/source/en): pipelines, schedulers, models, training, optimization, quantization and inference.",
+    "popularity": 72,
+    "enabled": true
+  },
+  {
+    "id": "/docling-project/docling",
+    "name": "Docling",
+    "aliases": [
+      "docling",
+      "ibm docling",
+      "document conversion",
+      "pdf to markdown",
+      "document parsing"
+    ],
+    "repo": "docling-project/docling",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [
+      "**/assets/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "pypi",
+      "package": "docling"
+    },
+    "homepage": "https://docling-project.github.io/docling/",
+    "urlTemplate": "https://docling-project.github.io/docling/{page}",
+    "maxFiles": 150,
+    "description": "IBM's document conversion and parsing toolkit (PDF, DOCX, PPTX, images).",
+    "notes": "Official Docling docs: getting started, concepts, usage, examples, integrations and reference.",
+    "popularity": 58,
+    "enabled": true
+  },
+  {
+    "id": "/Unstructured-IO/unstructured",
+    "name": "Unstructured",
+    "aliases": [
+      "unstructured",
+      "unstructured.io",
+      "document ingestion",
+      "partition pdf",
+      "unstructured client"
+    ],
+    "repo": "Unstructured-IO/unstructured-python-client",
+    "docsPath": "",
+    "include": [
+      "README.md",
+      "docs/**/*.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "pypi",
+      "package": "unstructured-client"
+    },
+    "homepage": "https://docs.unstructured.io/",
+    "maxFiles": 150,
+    "description": "Document ingestion and partitioning SDK (Unstructured Platform Python client).",
+    "notes": "Unstructured's product docs source is not public; this indexes the official unstructured-python-client README and docs/ (sources, workflows, jobs, destinations, models). Source links fall back to the GitHub blob URL (correct file extension).",
+    "popularity": 60,
+    "enabled": true
+  },
+  {
+    "id": "/pymupdf/PyMuPDF",
+    "name": "PyMuPDF",
+    "aliases": [
+      "pymupdf",
+      "fitz",
+      "pymupdf fitz",
+      "pdf python",
+      "mupdf"
+    ],
+    "repo": "pymupdf/PyMuPDF",
+    "docsPath": "docs",
+    "include": [
+      "**/*.rst"
+    ],
+    "exclude": [
+      "changes.rst"
+    ],
+    "license": "AGPL-3.0",
+    "versionSource": {
+      "type": "pypi",
+      "package": "pymupdf"
+    },
+    "homepage": "https://pymupdf.readthedocs.io/en/latest/",
+    "urlTemplate": "https://pymupdf.readthedocs.io/en/latest/{page}",
+    "maxFiles": 250,
+    "description": "Python bindings for MuPDF: PDF, XPS, EPUB, images and extraction (fitz).",
+    "notes": "Official PyMuPDF docs (docs/, reStructuredText): the basics, recipes, text/images/tables, annotations, OCR, chunking and API classes.",
+    "popularity": 62,
+    "enabled": true
+  },
+  {
+    "id": "/livekit/agents",
+    "name": "LiveKit Agents",
+    "aliases": [
+      "livekit",
+      "livekit agents",
+      "voice ai",
+      "realtime agents",
+      "webrtc agents"
+    ],
+    "repo": "livekit/agents",
+    "docsPath": "",
+    "include": [
+      "README.md",
+      "examples/**/*.md",
+      "livekit-plugins/**/README.md"
+    ],
+    "exclude": [],
+    "license": "Apache-2.0",
+    "versionSource": {
+      "type": "pypi",
+      "package": "livekit-agents"
+    },
+    "homepage": "https://docs.livekit.io/agents/",
+    "maxFiles": 180,
+    "description": "Framework for building realtime voice, video and multimodal AI agents.",
+    "notes": "Official LiveKit Agents repo README, examples/ and plugin READMEs (OpenAI, Anthropic, Deepgram, ElevenLabs, Google, Cartesia, etc.). Source links fall back to the GitHub blob URL (correct file extension).",
+    "popularity": 66,
+    "enabled": true
+  },
+  {
+    "id": "/deepgram/deepgram-python-sdk",
+    "name": "Deepgram SDK",
+    "aliases": [
+      "deepgram",
+      "deepgram sdk",
+      "speech to text",
+      "stt",
+      "deepgram python"
+    ],
+    "repo": "deepgram/deepgram-python-sdk",
+    "docsPath": "",
+    "include": [
+      "README.md",
+      "reference.md",
+      "docs/**/*.md"
+    ],
+    "exclude": [
+      "**/Migrating-*.md"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "pypi",
+      "package": "deepgram-sdk"
+    },
+    "homepage": "https://developers.deepgram.com/",
+    "maxFiles": 120,
+    "description": "Official Deepgram Python SDK for speech-to-text, TTS and voice agents.",
+    "notes": "Official Deepgram Python SDK README and generated reference.md (listen, speak, read, manage, agent, auth). Migration guides excluded. Source links fall back to the GitHub blob URL (correct file extension).",
+    "popularity": 60,
+    "enabled": true
+  },
+  {
+    "id": "/elevenlabs/elevenlabs-js",
+    "name": "ElevenLabs SDK",
+    "aliases": [
+      "elevenlabs",
+      "eleven labs",
+      "text to speech",
+      "tts",
+      "voice cloning"
+    ],
+    "repo": "elevenlabs/elevenlabs-js",
+    "docsPath": "",
+    "include": [
+      "README.md",
+      "reference.md",
+      "docs/**/*.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "@elevenlabs/elevenlabs-js"
+    },
+    "homepage": "https://elevenlabs.io/docs",
+    "maxFiles": 120,
+    "description": "Official ElevenLabs JavaScript SDK for TTS, voice cloning and conversational AI.",
+    "notes": "Official elevenlabs-js README, generated reference.md and docs/ (agents-as-code): text-to-speech, voices, dubbing, music, conversational AI. Source links fall back to the GitHub blob URL (correct file extension).",
+    "popularity": 64,
+    "enabled": true
+  },
+  {
+    "id": "/FFmpeg/FFmpeg",
+    "name": "FFmpeg",
+    "aliases": [
+      "ffmpeg",
+      "ffprobe",
+      "audio video processing",
+      "codecs",
+      "transcoding"
+    ],
+    "repo": "FFmpeg/FFmpeg",
+    "docsPath": "doc",
+    "include": [
+      "**/*.texi"
+    ],
+    "exclude": [
+      "fate.texi",
+      "developer.texi",
+      "authors.texi",
+      "community.texi"
+    ],
+    "license": "LGPL-2.1-or-later / GPL-2.0-or-later",
+    "versionSource": {
+      "type": "github-tags",
+      "package": "FFmpeg/FFmpeg",
+      "tagPattern": "^n\\d+\\.\\d+(\\.\\d+)?$"
+    },
+    "homepage": "https://ffmpeg.org/documentation.html",
+    "urlTemplate": "https://ffmpeg.org/{page}.html",
+    "maxFiles": 100,
+    "description": "Complete cross-platform solution to record, convert and stream audio and video.",
+    "notes": "Official FFmpeg manual sources (doc/*.texi, Texinfo parser): ffmpeg, ffprobe, filters, codecs, formats, protocols, encoders/decoders, muxers/demuxers.",
+    "popularity": 72,
+    "enabled": true
+  },
+  {
+    "id": "/apple/swiftui",
+    "name": "SwiftUI",
+    "aliases": [
+      "swiftui",
+      "swift ui",
+      "apple ui",
+      "ios ui",
+      "macos ui"
+    ],
+    "repo": "apple/swiftui",
+    "docsPath": "",
+    "include": [],
+    "exclude": [],
+    "license": "Apple Developer Documentation (proprietary)",
+    "versionSource": {
+      "type": "static",
+      "package": ""
+    },
+    "homepage": "https://developer.apple.com/documentation/swiftui",
+    "urlTemplate": "https://developer.apple.com/documentation/swiftui/{page}",
+    "maxFiles": 160,
+    "docc": {
+      "indexUrl": "https://developer.apple.com/tutorials/data/documentation/swiftui.json",
+      "baseUrl": "https://developer.apple.com/tutorials/data",
+      "root": "/documentation/swiftui",
+      "seeds": [
+        "/documentation/swiftui/text",
+        "/documentation/swiftui/button",
+        "/documentation/swiftui/image",
+        "/documentation/swiftui/vstack",
+        "/documentation/swiftui/hstack",
+        "/documentation/swiftui/zstack",
+        "/documentation/swiftui/list",
+        "/documentation/swiftui/navigationstack",
+        "/documentation/swiftui/state",
+        "/documentation/swiftui/binding",
+        "/documentation/swiftui/environment",
+        "/documentation/swiftui/view"
+      ]
+    },
+    "description": "Apple’s declarative UI framework for iOS, macOS, watchOS, tvOS and visionOS.",
+    "notes": "Apple does not publish SwiftUI docs as a git repository; the ingest crawls the official DocC JSON at developer.apple.com/tutorials/data. Content is Apple proprietary documentation, not open-source licensed. Core symbol pages (Text, Button, Image, stacks, List, NavigationStack, State, Binding, Environment, View) are seeded explicitly because DocC topic breadth-first order buries them.",
+    "popularity": 85,
+    "enabled": true
+  },
+  {
+    "id": "/apple/swiftdata",
+    "name": "SwiftData",
+    "aliases": [
+      "swiftdata",
+      "swift data",
+      "apple persistence",
+      "ios database"
+    ],
+    "repo": "apple/swiftdata",
+    "docsPath": "",
+    "include": [],
+    "exclude": [],
+    "license": "Apple Developer Documentation (proprietary)",
+    "versionSource": {
+      "type": "static",
+      "package": ""
+    },
+    "homepage": "https://developer.apple.com/documentation/swiftdata",
+    "urlTemplate": "https://developer.apple.com/documentation/swiftdata/{page}",
+    "maxFiles": 110,
+    "docc": {
+      "indexUrl": "https://developer.apple.com/tutorials/data/documentation/swiftdata.json",
+      "baseUrl": "https://developer.apple.com/tutorials/data",
+      "root": "/documentation/swiftdata",
+      "seeds": [
+        "/documentation/swiftdata/model()",
+        "/documentation/swiftdata/query()",
+        "/documentation/swiftdata/modelcontext",
+        "/documentation/swiftdata/modelcontainer",
+        "/documentation/swiftdata/persistentmodel",
+        "/documentation/swiftdata/fetchdescriptor",
+        "/documentation/swiftdata/schema",
+        "/documentation/swiftdata/modelconfiguration"
+      ]
+    },
+    "description": "Apple’s data modeling and persistence framework built on Swift macros.",
+    "notes": "Apple does not publish SwiftData docs as a git repository; the ingest crawls the official DocC JSON at developer.apple.com/tutorials/data. Content is Apple proprietary documentation, not open-source licensed. Core macro/class pages (Model, Query, ModelContext, ModelContainer, PersistentModel, FetchDescriptor, Schema) are seeded explicitly.",
+    "popularity": 60,
+    "enabled": true
+  },
+  {
+    "id": "/ollama/ollama-js",
+    "name": "Ollama JS SDK",
+    "aliases": [
+      "ollama js",
+      "ollama-js",
+      "ollama javascript",
+      "ollama node"
+    ],
+    "repo": "ollama/ollama-js",
+    "docsPath": "",
+    "include": [
+      "README.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "ollama"
+    },
+    "homepage": "https://github.com/ollama/ollama-js",
+    "maxFiles": 20,
+    "description": "Official Ollama JavaScript/TypeScript SDK.",
+    "notes": "Official ollama-js README; the HTTP API itself is indexed under /ollama/ollama. Source links fall back to the GitHub blob URL.",
+    "popularity": 60,
+    "enabled": true
+  },
+  {
+    "id": "/ollama/ollama-python",
+    "name": "Ollama Python SDK",
+    "aliases": [
+      "ollama python",
+      "ollama-python",
+      "ollama py"
+    ],
+    "repo": "ollama/ollama-python",
+    "docsPath": "",
+    "include": [
+      "README.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "pypi",
+      "package": "ollama"
+    },
+    "homepage": "https://github.com/ollama/ollama-python",
+    "maxFiles": 20,
+    "description": "Official Ollama Python SDK.",
+    "notes": "Official ollama-python README; the HTTP API itself is indexed under /ollama/ollama. Source links fall back to the GitHub blob URL.",
+    "popularity": 60,
     "enabled": true
   }
 ]

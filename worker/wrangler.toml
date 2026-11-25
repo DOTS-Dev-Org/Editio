@@ -1,4 +1,4 @@
-name = "docs7-api"
+name = "editio-api"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 workers_dev = true
@@ -6,9 +6,14 @@ workers_dev = true
 [observability]
 enabled = true
 
+# 00:07 UTC daily: after the D1 free-tier row-read quota resets, finalize
+# append-ingested versions, repair chunk_count and clean ingest probes.
+[triggers]
+crons = ["7 0 * * *"]
+
 [[d1_databases]]
 binding = "DB"
-database_name = "docs7"
+database_name = "editio"
 database_id = "94398566-c24e-43fd-86e7-e5e42cd6760e"
 
 [vars]

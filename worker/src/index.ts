@@ -1,5 +1,5 @@
 /**
- * docs7 — Context7-style documentation API on Cloudflare Workers + D1 (FTS5).
+ * editio — version-aware documentation API on Cloudflare Workers + D1 (FTS5).
  *
  * Public:
  *   GET /v1/search?libraryName=&query=      resolve library -> libraryId
@@ -16,7 +16,7 @@
 interface Env {
   DB: D1Database;
   ADMIN_TOKEN?: string;
-  DOCS_API_KEY?: string;
+  EDITIO_API_KEY?: string;
   CACHE_TTL?: string;
 }
 
@@ -829,6 +829,83 @@ function adminOk(req: Request, env: Env) {
   return req.headers.get("x-admin-token") === env.ADMIN_TOKEN;
 }
 
+/**
+ * Post-quota repair: clears append-ingest probes, finalizes versions whose
+ * finalize batch was blocked by the daily row-read limit, repairs chunk
+ * counters, and gives the SwiftUI alias to /apple/swiftui.
+ *
+ * Idempotent. Runs from the daily cron and from POST /v1/admin/maintenance.
+ * Keep in sync with scripts/d1-maintenance.sql.
+ */
+async function runMaintenance(env: Env) {
+  const now = new Date().toISOString();
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM chunks   WHERE library_id LIKE '/test/quota-probe%'`),
+    env.DB.prepare(`DELETE FROM versions WHERE library_id LIKE '/test/quota-probe%'`),
+    env.DB.prepare(`DELETE FROM aliases  WHERE library_id LIKE '/test/quota-probe%'`),
+    env.DB.prepare(`DELETE FROM libraries WHERE id LIKE '/test/quota-probe%'`),
+    env.DB.prepare(
+      `DELETE FROM chunks WHERE key = '/apple/swiftui@latest:text#landmarks-building-an-app-with-liquid-glass'`,
+    ),
+    env.DB.prepare(`DELETE FROM chunks WHERE key = '/honojs/hono@4.13.20:best-practices#best-practices'`),
+    env.DB.prepare(
+      `DELETE FROM chunks
+       WHERE key = '/tailwindlabs/tailwindcss.com@4.3.5:background-color#basic-example'
+         AND content = 'probe'`,
+    ),
+    env.DB.prepare(
+      `DELETE FROM chunks
+       WHERE key = '/tailwindlabs/tailwindcss.com@4.3.5:background-color#basic-example-real'`,
+    ),
+    env.DB.prepare(
+      `UPDATE versions
+       SET status = 'ready',
+           chunk_count = (SELECT COUNT(*) FROM chunks c WHERE c.library_id = versions.library_id AND c.version = versions.version),
+           indexed_at = ?
+       WHERE status = 'pending'
+         AND EXISTS (SELECT 1 FROM chunks c WHERE c.library_id = versions.library_id AND c.version = versions.version)`,
+    ).bind(now),
+    env.DB.prepare(
+      `UPDATE versions
+       SET chunk_count = (SELECT COUNT(*) FROM chunks c WHERE c.library_id = versions.library_id AND c.version = versions.version)
+       WHERE status = 'ready'`,
+    ),
+    env.DB.prepare(`UPDATE aliases SET library_id = '/apple/swiftui' WHERE alias = 'swiftui'`),
+    env.DB.prepare(
+      `INSERT INTO ingest_runs (library_id, version, status, chunks, bytes, error, created_at)
+       SELECT v.library_id, v.version, 'ready', v.chunk_count,
+              COALESCE((SELECT SUM(length(c.content)) FROM chunks c
+                        WHERE c.library_id = v.library_id AND c.version = v.version), 0),
+              NULL, ?
+       FROM versions v
+       WHERE v.status = 'ready'
+         AND NOT EXISTS (
+           SELECT 1 FROM ingest_runs r
+           WHERE r.library_id = v.library_id AND r.version = v.version
+         )`,
+    ).bind(now),
+  ]);
+
+  const stats = await env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM libraries) AS libraries,
+            (SELECT COUNT(*) FROM versions) AS versions,
+            (SELECT COUNT(*) FROM chunks) AS chunks,
+            (SELECT COALESCE(SUM(length(content)),0) FROM chunks) AS content_bytes`,
+  ).first<any>();
+  console.log(JSON.stringify({ event: "maintenance", ...stats }));
+  return stats ?? {};
+}
+
+async function handleMaintenance(req: Request, env: Env) {
+  if (!adminOk(req, env)) return err("unauthorized", 401, "unauthorized");
+  try {
+    const stats = await runMaintenance(env);
+    return json({ ok: true, maintenance: "complete", ...stats });
+  } catch (e: any) {
+    return err(`maintenance failed: ${e?.message ?? e}`, 500, "d1_error");
+  }
+}
+
 async function handleIngest(req: Request, env: Env) {
   if (!adminOk(req, env)) return err("unauthorized", 401, "unauthorized");
   let body: any;
@@ -846,57 +923,89 @@ async function handleIngest(req: Request, env: Env) {
   const major = body.major ?? parseVersion(String(version))?.major ?? null;
   const now = new Date().toISOString();
   const chunks: any[] = Array.isArray(body.chunks) ? body.chunks : [];
+  // Append-only ingest for a brand-new library: pure INSERTs, no DELETE and no
+  // ON CONFLICT reads. Useful when a large re-index would blow the daily D1
+  // row-read budget (the normal path scans/deletes before writing).
+  const append = Boolean(body.append);
+  const totalChunks = Number(body.chunk_count ?? 0);
+  const totalBytes = Number(body.bytes ?? 0);
 
   const stmts: D1PreparedStatement[] = [];
 
-  stmts.push(
-    env.DB.prepare(
-      `INSERT INTO libraries (id, name, description, homepage, repo, license, source_url, popularity, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         name=excluded.name,
-         description=COALESCE(excluded.description, libraries.description),
-         homepage=COALESCE(excluded.homepage, libraries.homepage),
-         repo=COALESCE(excluded.repo, libraries.repo),
-         license=COALESCE(excluded.license, libraries.license),
-         source_url=COALESCE(excluded.source_url, libraries.source_url),
-         updated_at=excluded.updated_at`,
-    ).bind(
-      lib.id,
-      lib.name,
-      lib.description ?? null,
-      lib.homepage ?? null,
-      lib.repo ?? null,
-      lib.license ?? null,
-      lib.source_url ?? null,
-      lib.popularity ?? 0,
-      now,
-    ),
-  );
+  if (append) {
+    stmts.push(
+      env.DB.prepare(
+        `INSERT OR IGNORE INTO libraries (id, name, description, homepage, repo, license, source_url, popularity, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        lib.id,
+        lib.name,
+        lib.description ?? null,
+        lib.homepage ?? null,
+        lib.repo ?? null,
+        lib.license ?? null,
+        lib.source_url ?? null,
+        lib.popularity ?? 0,
+        now,
+      ),
+    );
+  } else {
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO libraries (id, name, description, homepage, repo, license, source_url, popularity, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name=excluded.name,
+           description=COALESCE(excluded.description, libraries.description),
+           homepage=COALESCE(excluded.homepage, libraries.homepage),
+           repo=COALESCE(excluded.repo, libraries.repo),
+           license=COALESCE(excluded.license, libraries.license),
+           source_url=COALESCE(excluded.source_url, libraries.source_url),
+           updated_at=excluded.updated_at`,
+      ).bind(
+        lib.id,
+        lib.name,
+        lib.description ?? null,
+        lib.homepage ?? null,
+        lib.repo ?? null,
+        lib.license ?? null,
+        lib.source_url ?? null,
+        lib.popularity ?? 0,
+        now,
+      ),
+    );
+  }
 
   const aliases: string[] = Array.isArray(lib.aliases) ? lib.aliases : [];
   for (const a of aliases.slice(0, 24)) {
     const alias = String(a).toLowerCase().trim();
     if (!alias) continue;
     stmts.push(
-      env.DB.prepare(
-        `INSERT INTO aliases (alias, library_id) VALUES (?, ?)
-         ON CONFLICT(alias) DO UPDATE SET library_id=excluded.library_id`,
-      ).bind(alias, lib.id),
+      append
+        ? env.DB.prepare(`INSERT OR IGNORE INTO aliases (alias, library_id) VALUES (?, ?)`).bind(alias, lib.id)
+        : env.DB.prepare(
+            `INSERT INTO aliases (alias, library_id) VALUES (?, ?)
+             ON CONFLICT(alias) DO UPDATE SET library_id=excluded.library_id`,
+          ).bind(alias, lib.id),
     );
   }
 
   stmts.push(
-    env.DB.prepare(
-      `INSERT INTO versions (library_id, version, major, status, source_commit, chunk_count, indexed_at)
-       VALUES (?, ?, ?, 'pending', ?, 0, NULL)
-       ON CONFLICT(library_id, version) DO UPDATE SET
-         major=excluded.major,
-         source_commit=COALESCE(excluded.source_commit, versions.source_commit)`,
-    ).bind(lib.id, String(version), major, body.source_commit ?? null),
+    append
+      ? env.DB.prepare(
+          `INSERT OR IGNORE INTO versions (library_id, version, major, status, source_commit, chunk_count, indexed_at)
+           VALUES (?, ?, ?, 'ready', ?, ?, ?)`,
+        ).bind(lib.id, String(version), major, body.source_commit ?? null, totalChunks, now)
+      : env.DB.prepare(
+          `INSERT INTO versions (library_id, version, major, status, source_commit, chunk_count, indexed_at)
+           VALUES (?, ?, ?, 'pending', ?, 0, NULL)
+           ON CONFLICT(library_id, version) DO UPDATE SET
+             major=excluded.major,
+             source_commit=COALESCE(excluded.source_commit, versions.source_commit)`,
+        ).bind(lib.id, String(version), major, body.source_commit ?? null),
   );
 
-  if (body.replace) {
+  if (body.replace && !append) {
     // one indexed version per library: docs track the upstream default branch
     stmts.push(env.DB.prepare(`DELETE FROM chunks WHERE library_id = ?`).bind(lib.id));
     stmts.push(
@@ -908,24 +1017,42 @@ async function handleIngest(req: Request, env: Env) {
     if (!c?.content) continue;
     const key = String(c.key ?? `${lib.id}@${version}:${c.page ?? "index"}#${c.anchor ?? ""}`);
     stmts.push(
-      env.DB.prepare(
-        `INSERT INTO chunks (key, library_id, version, major, title, heading_path, page, anchor, lang, kind, source_url, content)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(key) DO NOTHING`,
-      ).bind(
-        key,
-        lib.id,
-        String(version),
-        major,
-        c.title ?? null,
-        c.heading_path ?? null,
-        c.page ?? null,
-        c.anchor ?? null,
-        c.lang ?? null,
-        c.kind ?? "prose",
-        c.source_url ?? null,
-        String(c.content).slice(0, 12000),
-      ),
+      append
+        ? env.DB.prepare(
+            `INSERT OR IGNORE INTO chunks (key, library_id, version, major, title, heading_path, page, anchor, lang, kind, source_url, content)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ).bind(
+            key,
+            lib.id,
+            String(version),
+            major,
+            c.title ?? null,
+            c.heading_path ?? null,
+            c.page ?? null,
+            c.anchor ?? null,
+            c.lang ?? null,
+            c.kind ?? "prose",
+            c.source_url ?? null,
+            String(c.content).slice(0, 12000),
+          )
+        : env.DB.prepare(
+            `INSERT INTO chunks (key, library_id, version, major, title, heading_path, page, anchor, lang, kind, source_url, content)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(key) DO NOTHING`,
+          ).bind(
+            key,
+            lib.id,
+            String(version),
+            major,
+            c.title ?? null,
+            c.heading_path ?? null,
+            c.page ?? null,
+            c.anchor ?? null,
+            c.lang ?? null,
+            c.kind ?? "prose",
+            c.source_url ?? null,
+            String(c.content).slice(0, 12000),
+          ),
     );
   }
 
@@ -936,22 +1063,42 @@ async function handleIngest(req: Request, env: Env) {
   }
 
   let count: number | undefined;
+  let bytes: number | undefined;
   if (body.finalize) {
-    const row = await env.DB.prepare(
-      `SELECT COUNT(*) AS n, COALESCE(SUM(length(content)),0) AS b FROM chunks WHERE library_id=? AND version=?`,
-    )
-      .bind(lib.id, String(version))
-      .first<any>();
-    count = row?.n ?? 0;
-    await env.DB.batch([
-      env.DB.prepare(
-        `UPDATE versions SET status='ready', chunk_count=?, indexed_at=? WHERE library_id=? AND version=?`,
-      ).bind(count, now, lib.id, String(version)),
-      env.DB.prepare(
-        `INSERT INTO ingest_runs (library_id, version, status, chunks, bytes, error, created_at)
-         VALUES (?, ?, 'ready', ?, ?, NULL, ?)`,
-      ).bind(lib.id, String(version), count, row?.b ?? 0, now),
-    ]);
+    if (append) {
+      // The version row was already written as ready in the first batch, so
+      // finalize only needs the pure-write audit row. Never let an audit
+      // failure turn a successful ingest into an error.
+      count = totalChunks;
+      bytes = totalBytes;
+      try {
+        await env.DB.prepare(
+          `INSERT INTO ingest_runs (library_id, version, status, chunks, bytes, error, created_at)
+           VALUES (?, ?, 'ready', ?, ?, NULL, ?)`,
+        )
+          .bind(lib.id, String(version), count, bytes, now)
+          .run();
+      } catch {
+        /* audit log is best-effort */
+      }
+    } else {
+      const row = await env.DB.prepare(
+        `SELECT COUNT(*) AS n, COALESCE(SUM(length(content)),0) AS b FROM chunks WHERE library_id=? AND version=?`,
+      )
+        .bind(lib.id, String(version))
+        .first<any>();
+      count = row?.n ?? 0;
+      bytes = row?.b ?? 0;
+      await env.DB.batch([
+        env.DB.prepare(
+          `UPDATE versions SET status='ready', chunk_count=?, indexed_at=? WHERE library_id=? AND version=?`,
+        ).bind(count, now, lib.id, String(version)),
+        env.DB.prepare(
+          `INSERT INTO ingest_runs (library_id, version, status, chunks, bytes, error, created_at)
+           VALUES (?, ?, 'ready', ?, ?, NULL, ?)`,
+        ).bind(lib.id, String(version), count, bytes ?? 0, now),
+      ]);
+    }
   }
 
   return json({ ok: true, library: lib.id, version, received: chunks.length, chunk_count: count ?? null });
@@ -971,8 +1118,8 @@ export default {
       if (url.pathname === "/" || url.pathname === "/health") {
         return json({
           ok: true,
-          name: "docs7",
-          description: "Context7-style, version-aware documentation API (D1 FTS5)",
+          name: "editio",
+          description: "Version-aware documentation API for AI agents (D1 FTS5)",
           endpoints: [
             "/v1/search?libraryName=&query=",
             "/v1/libraries?q=",
@@ -985,14 +1132,18 @@ export default {
       }
 
       // optional shared-key gate
-      if (env.DOCS_API_KEY) {
+      if (env.EDITIO_API_KEY) {
         const auth = req.headers.get("authorization") ?? "";
         const provided = auth.replace(/^Bearer\s+/i, "") || url.searchParams.get("key") || "";
-        if (provided !== env.DOCS_API_KEY) return err("unauthorized", 401, "unauthorized");
+        if (provided !== env.EDITIO_API_KEY) return err("unauthorized", 401, "unauthorized");
       }
 
       if (req.method === "POST" && url.pathname === "/v1/admin/ingest") {
         return await handleIngest(req, env);
+      }
+
+      if (req.method === "POST" && url.pathname === "/v1/admin/maintenance") {
+        return await handleMaintenance(req, env);
       }
 
       if (req.method !== "GET") return err("method not allowed", 405, "method_not_allowed");
@@ -1036,5 +1187,11 @@ export default {
     } catch (e: any) {
       return err(e?.message ?? String(e), 500, "internal_error");
     }
+  },
+
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(
+      runMaintenance(env).catch((e: any) => console.error("maintenance failed", e?.message ?? e)),
+    );
   },
 };

@@ -1,9 +1,9 @@
 {
-  "name": "docs7",
+  "name": "editio",
   "version": "1.0.0",
-  "description": "Version-aware documentation CLI for AI agents (Context7-style, D1 FTS5 backend)",
+  "description": "Editio — version-aware documentation CLI for AI agents (D1 FTS5 backend)",
   "type": "module",
-  "bin": { "docs7": "./bin/docs7.mjs" },
+  "bin": { "editio": "./bin/editio.mjs" },
   "files": ["bin", "skills"],
   "engines": { "node": ">=18" },
   "license": "MIT"

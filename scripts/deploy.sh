@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy docs7 to Cloudflare (account: wr-context7).
+# Deploy editio to Cloudflare (account: wr-context7).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,7 +11,8 @@ echo "== whoami =="
 wr-context7 whoami | sed -n '1,6p'
 
 echo "== d1 schema =="
-wr-context7 d1 execute docs7 --remote --file="$ROOT/schema.sql" >/dev/null
+# binding (DB) üzerinden: fiziksel D1 adı ne olursa olsun database_id çözülür
+wr-context7 d1 execute DB -c worker/wrangler.toml --remote --file="$ROOT/schema.sql" >/dev/null
 echo "schema ok"
 
 echo "== deploy worker =="
@@ -23,4 +24,4 @@ printf '%s' "$ADMIN_TOKEN" | wr-context7 secret put ADMIN_TOKEN >/dev/null
 echo "secret ok"
 
 echo "== health =="
-curl -fsS https://docs7-api.dotsyazilim1.workers.dev/v1/stats
+curl -fsS https://editio-api.dotsyazilim1.workers.dev/v1/stats

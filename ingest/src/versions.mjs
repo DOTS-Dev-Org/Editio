@@ -1,6 +1,6 @@
 /** Version discovery for each supported source type. */
 
-const UA = { "user-agent": "docs7-ingest/1.0 (+https://github.com/DOTS-Dev-Org/context7)" };
+const UA = { "user-agent": "editio-ingest/1.0 (+https://github.com/DOTS-Dev-Org/editio)" };
 
 function cmp(a, b) {
   const pa = a.split(/[.+-]/).map((x) => (/^\d+$/.test(x) ? Number(x) : x));

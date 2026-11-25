@@ -1,0 +1,12 @@
+name = "editio-verify"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "editio_verify"
+database_id = "734cb77b-44bf-42d1-87b8-a0a36d54aa77"
+
+[vars]
+CACHE_TTL = "3600"

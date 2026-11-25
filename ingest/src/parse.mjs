@@ -187,6 +187,210 @@ function fallbackSections(text) {
   return out;
 }
 
+/* ---- Apple DocC JSON ---- */
+function doccInline(nodes, refs) {
+  if (!Array.isArray(nodes)) return "";
+  return nodes
+    .map((n) => {
+      switch (n?.type) {
+        case "text":
+          return n.text ?? "";
+        case "codeVoice":
+          return "`" + (n.code ?? "") + "`";
+        case "reference":
+          return refs?.[n.identifier]?.title ?? n.identifier ?? "";
+        case "emphasis":
+          return "*" + doccInline(n.inlineContent, refs) + "*";
+        case "strong":
+          return "**" + doccInline(n.inlineContent, refs) + "**";
+        case "link":
+          return `[${n.title ?? n.destination ?? ""}](${n.destination ?? ""})`;
+        case "image":
+          return n.alt ?? "";
+        case "inlineHead":
+          return "**" + doccInline(n.inlineContent, refs) + "**";
+        case "newTerm":
+          return n.title ?? doccInline(n.inlineContent, refs);
+        default:
+          return doccInline(n?.inlineContent ?? n?.content ?? [], refs);
+      }
+    })
+    .join("");
+}
+
+function doccBlocks(nodes, refs) {
+  if (!Array.isArray(nodes)) return "";
+  return nodes
+    .map((n) => doccBlock(n, refs))
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+function doccBlock(n, refs) {
+  switch (n?.type) {
+    case "heading":
+      return "#".repeat(Math.min(6, Math.max(1, n.level ?? 2))) + " " + (n.text ?? "");
+    case "paragraph":
+      return doccInline(n.inlineContent, refs);
+    case "codeListing":
+      return "```" + (n.syntax ?? "") + "\n" + (n.code ?? []).join("\n") + "\n```";
+    case "unorderedList":
+      return (n.items ?? [])
+        .map((it) => "- " + doccBlocks(it.content, refs).replace(/\n/g, "\n  "))
+        .join("\n");
+    case "orderedList":
+      return (n.items ?? [])
+        .map((it, i) => `${i + 1}. ` + doccBlocks(it.content, refs).replace(/\n/g, "\n   "))
+        .join("\n");
+    case "aside":
+      return (
+        "> **" + (n.style ?? "Note") + ":** " + doccBlocks(n.content, refs).replace(/\n/g, "\n> ")
+      );
+    case "termList":
+      return (n.items ?? [])
+        .map(
+          (it) =>
+            "**" +
+            doccInline(it.term?.inlineContent, refs) +
+            "** — " +
+            doccBlocks(it.definition?.content, refs),
+        )
+        .join("\n\n");
+    case "table":
+      return (n.rows ?? [])
+        .map((row) =>
+          "| " +
+          (row.map((cell) => doccBlocks(cell, refs).replace(/\n/g, " ")).join(" | ")) +
+          " |",
+        )
+        .join("\n");
+    case "row":
+      return (n.columns ?? []).map((c) => doccBlocks(c, refs)).join(" | ");
+    case "figure":
+      return n.alt ?? "";
+    case "links":
+      return (n.items ?? [])
+        .map((l) => doccInline(l.inlineContent ?? [l], refs))
+        .join(" · ");
+    default:
+      return doccBlocks(n?.content ?? n?.inlineContent ?? [], refs);
+  }
+}
+
+/** Convert one DocC page JSON object into Markdown for the section parser. */
+export function doccPageToMarkdown(page) {
+  const refs = page?.references ?? {};
+  const out = [];
+  const title = page?.metadata?.title;
+  if (title) out.push("# " + title);
+  const abstract = doccInline(page?.abstract, refs);
+  if (abstract) out.push(abstract);
+
+  for (const section of page?.primaryContentSections ?? []) {
+    if (section.kind === "declarations") {
+      for (const d of section.declarations ?? []) {
+        const code = (d.tokens ?? []).map((t) => t.text ?? "").join("");
+        if (!code.trim()) continue;
+        out.push("```" + (d.languages?.[0] ?? "swift") + "\n" + code + "\n```");
+      }
+    } else if (section.kind === "content") {
+      out.push(doccBlocks(section.content, refs));
+    } else if (section.kind === "parameters") {
+      out.push("## Parameters");
+      for (const p of section.parameters ?? []) {
+        out.push("### " + (p.name ?? "") + "\n" + doccBlocks(p.content, refs));
+      }
+    } else if (section.kind === "returns") {
+      out.push("## Return Value\n" + doccBlocks(section.content, refs));
+    }
+  }
+
+  for (const section of page?.sections ?? []) {
+    if (section.kind === "content") out.push(doccBlocks(section.content, refs));
+  }
+
+  return out.filter(Boolean).join("\n\n");
+}
+
+/* ---- HTML (TypeDoc, three.js-style docs) ---- */
+function decodeEntities(s) {
+  const named = {
+    amp: "&",
+    lt: "<",
+    gt: ">",
+    quot: '"',
+    apos: "'",
+    nbsp: " ",
+    mdash: "—",
+    ndash: "–",
+    hellip: "…",
+    copy: "©",
+    reg: "®",
+    trade: "™",
+    laquo: "«",
+    raquo: "»",
+    ldquo: "“",
+    rdquo: "”",
+    lsquo: "‘",
+    rsquo: "’",
+  };
+  return s
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&([a-z]+);/gi, (m, name) => named[name.toLowerCase()] ?? m);
+}
+
+function htmlToMarkdown(html) {
+  let s = html
+    .replace(/<script\b[\s\S]*?<\/script>/gi, "")
+    .replace(/<style\b[\s\S]*?<\/style>/gi, "")
+    .replace(/<button\b[\s\S]*?<\/button>/gi, "")
+    .replace(/<!--[\s\S]*?-->/g, "");
+
+  s = s.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi, (_m, block) => {
+    const lang = /class=["'][^"']*language-([\w+-]+)/i.exec(_m)?.[1] ?? "";
+    const code = decodeEntities(block.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, ""));
+    return `\n\n\`\`\`${lang}\n${code.replace(/\n+$/, "")}\n\`\`\`\n\n`;
+  });
+
+  s = s.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_m, level, inner) => {
+    const title = decodeEntities(inner.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+    return `\n\n${"#".repeat(Number(level))} ${title}\n\n`;
+  });
+
+  s = s.replace(/<li\b[^>]*>/gi, "\n- ").replace(/<\/(li|p|div|section|article|tr|table|ul|ol|dd|dt)>/gi, "\n");
+  s = s.replace(/<br\s*\/?>/gi, "\n");
+  s = s.replace(/<[^>]+>/g, " ");
+  s = decodeEntities(s)
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return s;
+}
+
+function htmlSections(text) {
+  return markdownSections(htmlToMarkdown(text));
+}
+
+/* ---- Jupyter notebooks: markdown cells + fenced code cells ---- */
+function ipynbSections(text) {
+  let nb;
+  try {
+    nb = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  const lang = nb?.metadata?.kernelspec?.language ?? nb?.metadata?.language_info?.name ?? "python";
+  const parts = [];
+  for (const cell of nb.cells ?? []) {
+    const src = Array.isArray(cell.source) ? cell.source.join("") : String(cell.source ?? "");
+    if (!src.trim()) continue;
+    if (cell.cell_type === "markdown") parts.push(src);
+    else if (cell.cell_type === "code") parts.push("```" + lang + "\n" + src + "\n```");
+  }
+  return markdownSections(parts.join("\n\n"));
+}
+
 /* ---- GNU Texinfo ---- */
 const TEXI_HEADING = /^@(chapter|section|subsection|subsubsection|unnumbered|unnumberedsec|appendix)\s+(.+?)\s*$/;
 const TEXI_LEVEL = { chapter: 1, unnumbered: 1, appendix: 1, section: 2, unnumberedsec: 2, subsection: 3, subsubsection: 4 };
@@ -296,7 +500,10 @@ function nasmClean(s) {
 
 function pickParser(relPath, text) {
   const p = relPath.toLowerCase();
-  if (p.endsWith(".rst") || p.endsWith(".txt")) return rstSections;
+  if (p.endsWith(".html") || p.endsWith(".htm")) return htmlSections;
+  if (p.endsWith(".ipynb")) return ipynbSections;
+  if (p.endsWith(".txt")) return /^#{1,6}\s/m.test(text) ? markdownSections : rstSections;
+  if (p.endsWith(".rst")) return rstSections;
   if (p.endsWith(".adoc") || p.endsWith(".asciidoc")) return adocSections;
   if (p.endsWith(".pod")) return podSections;
   if (p.endsWith(".texi") || p.endsWith(".texinfo") || p.endsWith(".txi")) return texiSections;
@@ -333,13 +540,20 @@ export function parseDocument({ text, relPath, docsPath, repo, libraryId, versio
     : `https://github.com/${repo}/blob/HEAD/${relPath}`;
 
   const out = [];
+  const anchors = new Map();
   for (const s of sections) {
     const body = clean(s.body);
     if (body.length < 40) continue;
     const lang = dominantLang(body) ?? defaultLang ?? null;
     const fenced = body.split(FENCE).length - 1;
     const kind = fenced >= 2 && body.length < 4000 ? "code" : "prose";
-    const anchor = slugify(s.title);
+    // Repeated headings ("Example", "Usage") on one page would collide on
+    // (page, anchor) and the admin ingest drops duplicate keys. Suffix the
+    // second and later anchors so every section keeps its own chunk.
+    const base = slugify(s.title);
+    const seen = (anchors.get(base) ?? 0) + 1;
+    anchors.set(base, seen);
+    const anchor = seen === 1 ? base : `${base || "section"}-${seen}`;
     out.push({
       key: `${libraryId}@${version}:${page}#${anchor || "section"}`,
       title: s.title.slice(0, 200),

@@ -1,5 +1,5 @@
 {
-  "name": "docs7-worker",
+  "name": "editio-worker",
   "version": "1.0.0",
   "private": true,
   "type": "module",

@@ -1,28 +1,30 @@
 #!/usr/bin/env node
 /**
- * Ingest documentation sources into the docs7 index.
+ * Ingest documentation sources into the editio index.
  *
  *   node ingest/src/run.mjs --list
  *   node ingest/src/run.mjs --only typescript,react,next.js
  *   node ingest/src/run.mjs --all [--concurrency 4] [--max-files 300]
+ *   node ingest/src/run.mjs --append --only tailwind,shadcn   # new libraries, no D1 reads
  *
- * Env: DOCS7_API, DOCS7_ADMIN_TOKEN
+ * Env: EDITIO_API, EDITIO_ADMIN_TOKEN
  */
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveVersion } from "./versions.mjs";
 import { sparseCheckout, cleanup, listFiles } from "./source.mjs";
-import { parseDocument } from "./parse.mjs";
+import { parseDocument, doccPageToMarkdown } from "./parse.mjs";
+import { collectDoccPages } from "./docc.mjs";
 import { makePusher } from "./push.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const root = join(HERE, "..", "..");
 
-const API = (process.env.DOCS7_API ?? "https://docs7-api.dotsyazilim1.workers.dev").replace(/\/+$/, "");
-const ADMIN_TOKEN = process.env.DOCS7_ADMIN_TOKEN ?? "";
+const API = (process.env.EDITIO_API ?? "https://editio-api.dotsyazilim1.workers.dev").replace(/\/+$/, "");
+const ADMIN_TOKEN = process.env.EDITIO_ADMIN_TOKEN ?? "";
 const SEA = process.argv.includes("--sea");
-const WORKER_API = SEA ? process.env.DOCS7_SEA_API : API;
+const WORKER_API = SEA ? process.env.EDITIO_SEA_API : API;
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -37,6 +39,7 @@ const dry = process.argv.includes("--dry");
 const maxFiles = Number(arg("max-files", 300));
 const concurrency = Number(arg("concurrency", 3));
 const limitLibs = Number(arg("limit", 0));
+const append = process.argv.includes("--append");
 
 const sources = JSON.parse(readFileSync(join(root, "docs-sources.json"), "utf8"));
 
@@ -57,13 +60,62 @@ if (only) {
 }
 if (limitLibs > 0) picked = picked.slice(0, limitLibs);
 if (!dry && !ADMIN_TOKEN) {
-  console.error("DOCS7_ADMIN_TOKEN is required");
+  console.error("EDITIO_ADMIN_TOKEN is required");
   process.exit(2);
 }
 
-const pusher = makePusher({ api: WORKER_API, adminToken: ADMIN_TOKEN });
+const pusher = makePusher({ api: WORKER_API, adminToken: ADMIN_TOKEN, append });
+
+async function ingestDocc(src) {
+  const t0 = Date.now();
+  const ver = await resolveVersion(src.versionSource);
+  const version = ver.version ?? "latest";
+  const limit = Math.min(maxFiles, src.maxFiles ?? maxFiles);
+  const pages = await collectDoccPages({ ...src.docc, maxFiles: limit });
+  const chunks = [];
+  for (const p of pages) {
+    const text = doccPageToMarkdown(p.json);
+    if (text.trim().length < 40) continue;
+    const pagePath = p.url.replace(src.docc.root, "").replace(/^\/+/, "");
+    const parsed = parseDocument({
+      text,
+      relPath: `${pagePath || "index"}.md`,
+      docsPath: "",
+      repo: src.repo,
+      libraryId: src.id,
+      version,
+      urlTemplate: src.urlTemplate,
+      defaultLang: src.defaultLang,
+    });
+    chunks.push(...parsed);
+  }
+  const bytes = chunks.reduce((n, c) => n + c.content.length, 0);
+  if (!dry) {
+    await pusher.pushLibrary({
+      library: {
+        id: src.id,
+        name: src.name,
+        description: src.description,
+        homepage: src.homepage,
+        repo: src.repo,
+        license: src.license,
+        source_url: src.homepage,
+        aliases: src.aliases,
+        popularity: src.popularity,
+      },
+      version,
+      major: Number(String(version).split(".")[0]) || null,
+      sourceCommit: `docc-${new Date().toISOString().slice(0, 10)}`,
+      chunks,
+    });
+  } else {
+    console.log(`    (dry) ${pages.length} docc pages -> ${chunks.length} chunks`);
+  }
+  return { ok: true, name: src.name, id: src.id, version, files: pages.length, chunks: chunks.length, bytes, ms: Date.now() - t0 };
+}
 
 async function ingestOne(src) {
+  if (src.docc) return ingestDocc(src);
   const t0 = Date.now();
   const ver = await resolveVersion(src.versionSource);
   const version = ver.version ?? "latest";

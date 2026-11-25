@@ -8,7 +8,7 @@ import { join, relative, sep } from "node:path";
 const run = promisify(exec);
 
 export async function sparseCheckout({ repo, docsPath, branch = "HEAD", timeoutMs = 300000 }) {
-  const dir = await mkdtemp(join(tmpdir(), "docs7-"));
+  const dir = await mkdtemp(join(tmpdir(), "editio-"));
   const url = `https://github.com/${repo}.git`;
   try {
     const branchArg = branch && branch !== "HEAD" ? `--branch ${branch}` : "";

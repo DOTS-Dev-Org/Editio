@@ -4,7 +4,7 @@
  *   node ingest/src/eval.mjs [--k 3] [--api URL]
  */
 const K = Number(getArg("k", 5));
-const API = (getArg("api", process.env.DOCS7_API ?? "https://docs7-api.dotsyazilim1.workers.dev")).replace(/\/+$/, "");
+const API = (getArg("api", process.env.EDITIO_API ?? "https://editio-api.dotsyazilim1.workers.dev")).replace(/\/+$/, "");
 
 const CASES = [
   { lib: "/vercel/next.js", q: "proxy middleware request headers", expect: /proxy/i },

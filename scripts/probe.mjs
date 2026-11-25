@@ -7,7 +7,12 @@
  * Each case names a library + query and a regex the ideal top section matches.
  * Exit code 1 if top-1 accuracy drops below 80%.
  */
-const API = process.env.DOCS7_API || "https://docs7-api.dotsyazilim1.workers.dev";
+const argv = process.argv.slice(2);
+const argOf = (n, d) => {
+  const i = argv.indexOf(`--${n}`);
+  return i === -1 ? d : argv[i + 1];
+};
+const API = argOf("api", process.env.EDITIO_API || "https://editio-api.dotsyazilim1.workers.dev").replace(/\/+$/, "");
 
 const CASES = [
   { lib: "/reactjs/react.dev", q: "useActionState", want: /useActionState\(/i },
@@ -27,7 +32,6 @@ const CASES = [
   { lib: "/expressjs/expressjs.com", q: "app.use middleware", want: /app\.use|middleware/i },
 ];
 
-const argv = process.argv.slice(2);
 const verbose = argv.includes("--verbose");
 const limit = Number(argv[argv.indexOf("--limit") + 1]) || 5;
 

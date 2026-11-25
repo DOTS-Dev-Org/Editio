@@ -1,4 +1,4 @@
--- docs7 schema (D1 / SQLite + FTS5)
+-- editio schema (D1 / SQLite + FTS5)
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS libraries (

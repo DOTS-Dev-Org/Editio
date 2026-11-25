@@ -6,10 +6,15 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 set -a; . ./.env.ingest; set +a
-: "${DOCS7_ADMIN_TOKEN:?missing DOCS7_ADMIN_TOKEN in .env.ingest}"
+: "${EDITIO_ADMIN_TOKEN:?missing EDITIO_ADMIN_TOKEN in .env.ingest}"
+
+APPEND_FLAG=""
+if [ "${APPEND:-0}" = "1" ]; then
+  APPEND_FLAG="--append"
+fi
 
 if [ $# -gt 0 ]; then
-  node ingest/src/run.mjs --only "$1" --max-files "${MAX_FILES:-250}" --concurrency "${CONCURRENCY:-4}"
+  node ingest/src/run.mjs --only "$1" $APPEND_FLAG --max-files "${MAX_FILES:-250}" --concurrency "${CONCURRENCY:-4}"
 else
-  node ingest/src/run.mjs --all --max-files "${MAX_FILES:-250}" --concurrency "${CONCURRENCY:-4}"
+  node ingest/src/run.mjs --all $APPEND_FLAG --max-files "${MAX_FILES:-250}" --concurrency "${CONCURRENCY:-4}"
 fi

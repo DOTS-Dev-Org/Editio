@@ -1,22 +1,23 @@
 {
-  "name": "docs7",
+  "name": "editio",
   "version": "1.0.0",
-  "description": "Context7-style, version-aware documentation service: Worker + D1 FTS5 index + CLI + agent skill",
+  "description": "Editio — version-aware documentation service: Worker + D1 FTS5 index + CLI + agent skill",
   "type": "module",
-  "bin": { "docs7": "cli/bin/docs7.mjs" },
+  "bin": { "editio": "cli/bin/editio.mjs" },
   "files": ["cli/bin", "cli/skills"],
   "engines": { "node": ">=18" },
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/DOTS-Dev-Org/context7.git" },
+  "repository": { "type": "git", "url": "https://github.com/DOTS-Dev-Org/Editio.git" },
   "scripts": {
     "ingest": "node ingest/src/run.mjs",
     "ingest:list": "node ingest/src/run.mjs --list",
     "catalog": "node ingest/src/merge-catalog.mjs",
-    "cli": "node cli/bin/docs7.mjs",
+    "cli": "node cli/bin/editio.mjs",
     "eval": "node ingest/src/eval.mjs",
     "probe": "node scripts/probe.mjs",
     "check": "node scripts/check-format.mjs",
     "agent:test": "node scripts/agent-test.mjs",
+    "verify:new": "node scripts/verify-new-libraries.mjs",
     "deploy": "cd worker && wrangler deploy"
   }
 }

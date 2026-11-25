@@ -10,7 +10,7 @@ const argOf = (n, d) => {
   const i = argv.indexOf(`--${n}`);
   return i === -1 ? d : argv[i + 1];
 };
-const API = argOf("api", process.env.DOCS7_API || "https://docs7-api.dotsyazilim1.workers.dev");
+const API = argOf("api", process.env.EDITIO_API || "https://editio-api.dotsyazilim1.workers.dev");
 const PER = Number(argOf("n", 6));
 
 const QUERIES = {
