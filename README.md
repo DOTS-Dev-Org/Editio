@@ -6,12 +6,11 @@ kullanıcıya, indeks ve arama arka planda (Cloudflare Worker + D1 FTS5).
 
 Adı Latince *editio* (basım/edisyon): her yanıt hangi edisyondan geldiğini taşır.
 
-- API: <https://editio-api.dotsyazilim1.workers.dev>
-- Doğrulama/fallback API: <https://editio-verify.pettakip.workers.dev> (production D1'in tam kopyası; 54/54 yeni kaynak doğrulandı)
+- API: <https://editio-api.editio.workers.dev>
 - Kapsam: **118 kütüphane** kataloğu; Rust/Go, frontend (Tailwind, shadcn/ui, Radix, TanStack Router, Redux Toolkit, Motion, Three.js, R3F, Zod), AI/ML (LangChain, LangGraph, LlamaIndex, OpenAI/Anthropic/Google SDK, MCP, Ollama, vLLM, llama.cpp, Transformers, Diffusers, Docling, Unstructured, PyMuPDF), mobil/masaüstü (SwiftUI, SwiftData, Jetpack Compose, Expo, Tauri, Avalonia), backend/altyapı (tRPC, Auth.js, Clerk, Better Auth, Stripe, Cloudflare Workers, Hono, Docker Compose, Kubernetes, Supabase, SQLAlchemy, Alembic, Mongoose, Firebase) ve medya (LiveKit Agents, Deepgram, ElevenLabs, FFmpeg) dahil
-- İndeks: **109 kütüphane · 131.004 section · 130,7 MB** (54 yeni kaynak dahil; Rust/Go'nun 9 kaydı katalogda, henüz ingest edilmedi). Canlı doğrulama: 54/54 OK (production D1'in tam kopyası üzerinde). `editio-api` D1 ücretsiz planının günlük okuma kotası dolduğunda 500 döner; kota 00:00 UTC'de sıfırlanır.
+- İndeks: **109 kütüphane · 131.003 section · 130,7 MB** — tamamı `editio` hesabındaki D1'de. Canlı durum: `/v1/stats`.
 - Assembly: resmî **NASM** manual kaynağı (`netwide-assembler/nasm`, BSD-2-Clause)
-- Backend: Workers + D1 (SQLite **FTS5**, harici içerik tablosu) — AI Search yok, sıfır vektör maliyeti
+- Backend: Workers + D1 (SQLite **FTS5**, harici içerik tablosu) + **Workers Cache** (tiered, global) — AI Search yok, sıfır vektör maliyeti
 - İstemci: `editio` CLI (Node ≥18, bağımlılık yok) + `SKILL.md`
 - Kalite: 21 soruluk eval → **top-1 %100, top-5 %100**
 
@@ -23,7 +22,7 @@ D1  chunks + chunks_fts (bm25)   versions   libraries/aliases
       │
       ▼
 Worker  /v1/search /v1/versions /v1/docs /v1/section /v1/stats
-      │        (+ Cache API, 1h)
+      │        (+ Workers Cache: cache hit'te Worker/D1 çalışmaz)
       ▼
 editio CLI  ──►  SKILL.md  ──►  agent
 ```
@@ -214,23 +213,24 @@ Arama hattı: FTS5 `bm25` + **OR retrieval → coverage rerank** (kimlik ağırl
 başlık eşleşmesi, imza bonusu), sayfa-yolu bonusu, changelog/upgrade cezası,
 camelCase prefix eşleşmesi (`"rest"*` → `@RestController`).
 
-### Canlı doğrulama (54/54)
+### Canlı doğrulama
 
-Production D1'in tam kopyası `editio-verify.pettakip.workers.dev` üzerinde
-çalıştırıldı (DOTSSOFTWARE hesabı, ayrı D1 kotası):
+Doğrulama artık ayrı bir kopya yerine doğrudan production API üzerinde çalışır:
 
-```
-STATS  libraries=109 versions=109 chunks=131004
-verify:new → 54/54 ok, 0 failed
-Tailwind 4.3.5 ready (1.128 chunk)
-Stripe Node 23.2.0 ready (37 chunk)
-SwiftUI latest ready (749 chunk)
+```bash
+npm run verify:new   # 54/54 ok — her yeni kütüphane için örnek sorgu + quality
+npm run eval         # 21/21 top-1, 21/21 top-5
+npm run probe        # eğitim amaçlı geniş tarama (bilinen zayıf sorgular dahil)
 ```
 
-`editio-verify` read-only doğrulama kopyasıdır (admin token yok). Üretim servisi
-`editio-api.dotsyazilim1.workers.dev` aynı veriyi okur; D1 ücretsiz planının
-günlük okuma kotası dolduğunda 00:00 UTC'ye kadar 500 döner. Cron 00:07 UTC'de
-bakımı çalıştırır.
+`editio` hesabına taşıma sonrası doğrulama (2026-11-27): eski D1 ile yeni D1
+birebir aynı — `libraries` 109, `versions` 109, `aliases` 581, `chunks` 131.003,
+`chunks_fts` 131.003, toplam içerik 130.680.014 bayt, `SUM(chunk_count)`
+131.003; 109 kütüphanenin tamamı satır sayısı ve bayt bazında eşleşiyor.
+
+Eski `editio-verify` kopyası (DOTSSOFTWARE hesabı) emekliye ayrıldı; bakımı ve
+ikinci D1 kotası gereksizdi. Cron 00:07 UTC'de production D1 üzerinde bakımı
+çalıştırır.
 
 ## Sürüm politikası
 
@@ -263,23 +263,24 @@ Her yanıt `license` + `source_url` döndürür. Lisansı belirsiz kaynak indeks
 
 ```bash
 source ~/.config/dots-infra/cloudflare-multi-account.zsh
-wr-context7 d1 execute DB -c worker/wrangler.toml --remote --file=./schema.sql   # ilk kurulum
-cd worker && wr-context7 deploy
-printf '%s' "$ADMIN_TOKEN" | wr-context7 secret put ADMIN_TOKEN
+wr-editio d1 execute DB -c worker/wrangler.toml --remote --file=./schema.sql   # ilk kurulum
+cd worker && wr-editio deploy
+printf '%s' "$ADMIN_TOKEN" | wr-editio secret put ADMIN_TOKEN
 ```
 
-- Hesap: `CONTEXT7_CF_ACCOUNT_ID` (`wr-context7`) — ortak Cloudflare hesap wrapper'ı, uygulama adı değil.
-- D1: `editio` → `94398566-c24e-43fd-86e7-e5e42cd6760e` (Cloudflare'da adı `editio`; komutlar `DB` binding'i + `database_id` ile çalışır)
-- Worker: `editio-api` → <https://editio-api.dotsyazilim1.workers.dev>
-- Doğrulama worker'ı: `editio-verify` → <https://editio-verify.pettakip.workers.dev>
+- Hesap: `EDITIO_CF_ACCOUNT_ID` (`wr-editio`).
+- D1: `editio` → `1f3a7fb8-7c3a-4d15-bc98-c18675f1133b` (komutlar `DB` binding'i + `database_id` ile çalışır)
+- Worker: `editio-api` → <https://editio-api.editio.workers.dev>
 - Secret: `ADMIN_TOKEN` (yalnızca ingest için). Public okuma anahtarsız.
 - Opsiyonel: `EDITIO_API_KEY` secret'ı set edilirse tüm okuma uçları Bearer ister.
   Daha önce `DOCS_API_KEY` set edildiyse yeni adla yeniden set edilmeli.
-- D1 ücretsiz planı **günlük satır okuma** kotasına sahiptir. Kota dolduğunda
-  `SELECT`/`DELETE` içeren normal ingest ve tüm okuma uçları `D1_ERROR` döner;
-  `--append` yalnızca `INSERT` yaptığı için yeni kütüphaneleri yazmaya devam eder.
-  Kota sıfırlandıktan sonra `/v1/stats` ile doğrulanır; `versions.chunk_count`
-  alanı append yazımında istemciden gelen toplam sayıyı taşır.
+- D1 ücretsiz planı **günlük 5M satır okuma + 100K satır yazma** kotasına sahiptir.
+  İndeks `editio` hesabına **tam olarak taşındı** (109/109 kütüphane, 581 alias,
+  131.003 chunk; `chunks` + `chunks_fts` sayıları, toplam içerik baytı ve
+  `versions.chunk_count` toplamı eski D1 ile birebir aynı). Yeni kütüphane
+  eklerken bu kotayı gözet; taşıma için kullanılan
+  `scripts/migrate-editio.sh` durum sorgusu (`--check`) hâlâ kullanılabilir.
+  Kota dolduğunda okuma uçları `D1_ERROR` döner; 00:00 UTC'de sıfırlanır.
 - Kota sıfırlandıktan sonra bir kez çalıştır:
   `npx wrangler d1 execute DB -c worker/wrangler.toml --remote --file=scripts/d1-maintenance.sql`
   (probe temizliği + yarım kalan `pending` sürümleri `ready` yapar).
@@ -288,7 +289,7 @@ printf '%s' "$ADMIN_TOKEN" | wr-context7 secret put ADMIN_TOKEN
   komutu içeriği tamamen tazeler.
 - Worker cron'u `7 0 * * *` UTC'de aynı bakımı otomatik çalıştırır
   (`[triggers] crons`). Manuel tetikleme:
-  `curl -X POST -H "x-admin-token: $ADMIN_TOKEN" https://editio-api.dotsyazilim1.workers.dev/v1/admin/maintenance`
+  `curl -X POST -H "x-admin-token: $ADMIN_TOKEN" https://editio-api.editio.workers.dev/v1/admin/maintenance`
 - Kota sıfırlandıktan sonra 54 yeni kaynağı canlı doğrula:
   `npm run verify:new` (her kütüphane için örnek sorgu + `quality` + section sayısı).
   Yerel denemek için: `npm run verify:new -- --api http://127.0.0.1:8788 --only swiftui,pydantic`.
@@ -299,7 +300,6 @@ printf '%s' "$ADMIN_TOKEN" | wr-context7 secret put ADMIN_TOKEN
 schema.sql              D1 şeması + FTS5 + trigger'lar
 docs-sources.json       118 kaynak kataloğu
 worker/src/index.ts     API (routing, FTS, rerank, normalization, sürüm çözümleme, cache, append ingest, cron bakımı)
-worker/wrangler.verify.toml  ayrı D1 kopyasıyla canlı doğrulama deploy'u
 ingest/src/             versions · source (sparse clone) · docc · parse · push · run · merge-catalog · eval
 cli/bin/editio.mjs       CLI (zero-dep)
 cli/skills/editio/       agent skill şablonu
@@ -307,6 +307,7 @@ scripts/probe.mjs       katı sıralama ölçümü
 scripts/check-format.mjs biçim/lint kontrolü
 scripts/agent-test.mjs  uçtan uca ajan testi
 scripts/verify-new-libraries.mjs  54 yeni kaynağın canlı doğrulaması
+scripts/migrate-editio.sh         eski D1 → editio D1 chunk taşıma (kota dostu, `--check` durum)
 scripts/d1-maintenance.sql        kota sonrası D1 bakımı (cron aynısını çalıştırır)
 ```
 

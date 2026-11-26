@@ -18,6 +18,7 @@
     "check": "node scripts/check-format.mjs",
     "agent:test": "node scripts/agent-test.mjs",
     "verify:new": "node scripts/verify-new-libraries.mjs",
+    "migrate:editio": "bash scripts/migrate-editio.sh",
     "deploy": "cd worker && wrangler deploy"
   }
 }

@@ -12,7 +12,7 @@ const argOf = (n, d) => {
   const i = argv.indexOf(`--${n}`);
   return i === -1 ? d : argv[i + 1];
 };
-const API = argOf("api", process.env.EDITIO_API || "https://editio-api.dotsyazilim1.workers.dev").replace(/\/+$/, "");
+const API = argOf("api", process.env.EDITIO_API || "https://editio-api.editio.workers.dev").replace(/\/+$/, "");
 
 const CASES = [
   { lib: "/reactjs/react.dev", q: "useActionState", want: /useActionState\(/i },

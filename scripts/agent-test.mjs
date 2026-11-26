@@ -38,7 +38,7 @@ if (!KEY) {
 
 const SYSTEM = readFileSync(join(ROOT, "cli", "skills", "editio", "SKILL.md"), "utf8").replaceAll(
   "{{API_BASE}}",
-  "https://editio-api.dotsyazilim1.workers.dev",
+  "https://editio-api.editio.workers.dev",
 );
 
 /* Cases: `must` = substrings the answer must contain (current API shape).

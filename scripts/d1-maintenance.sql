@@ -3,7 +3,7 @@
 --   npx wrangler d1 execute DB -c worker/wrangler.toml --remote --file=scripts/d1-maintenance.sql
 --   # or, once the Worker is deployed:
 --   curl -X POST -H "x-admin-token: $ADMIN_TOKEN" \
---     https://editio-api.dotsyazilim1.workers.dev/v1/admin/maintenance
+--     https://editio-api.editio.workers.dev/v1/admin/maintenance
 --
 -- The Worker also runs this maintenance from its 00:07 UTC cron trigger.
 -- Removes append-ingest probes, finalizes versions whose finalize batch was

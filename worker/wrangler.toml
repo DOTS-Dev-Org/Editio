@@ -6,6 +6,11 @@ workers_dev = true
 [observability]
 enabled = true
 
+# Worker'dan önce çalışan global/tiered cache. Cache hit'te Worker çalışmaz,
+# D1 okuması ve CPU tüketimi olmaz. İstek yine normal Workers ücretine tabidir.
+[cache]
+enabled = true
+
 # 00:07 UTC daily: after the D1 free-tier row-read quota resets, finalize
 # append-ingested versions, repair chunk_count and clean ingest probes.
 [triggers]
@@ -14,7 +19,4 @@ crons = ["7 0 * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "editio"
-database_id = "94398566-c24e-43fd-86e7-e5e42cd6760e"
-
-[vars]
-CACHE_TTL = "3600"
+database_id = "1f3a7fb8-7c3a-4d15-bc98-c18675f1133b"

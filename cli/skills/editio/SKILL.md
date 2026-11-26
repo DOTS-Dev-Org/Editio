@@ -10,8 +10,8 @@ truth for library specifics — do not answer library API questions from memory.
 
 API: `{{API_BASE}}`
 
-If the primary API returns a D1 quota error (HTTP 500), retry once with the
-read-only verification copy: `EDITIO_API=https://editio-verify.pettakip.workers.dev editio ...`.
+If the API returns a D1 quota error (HTTP 500), retry once after a short delay;
+there is no separate verification copy anymore.
 
 ## Workflow
 

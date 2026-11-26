@@ -16,7 +16,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const DEFAULT_API = "https://editio-api.dotsyazilim1.workers.dev";
+const DEFAULT_API = "https://editio-api.editio.workers.dev";
 const CONFIG_DIR = join(homedir(), ".editio");
 const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 

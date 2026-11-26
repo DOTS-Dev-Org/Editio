@@ -14,7 +14,7 @@ const argOf = (name, fallback) => {
   const i = argv.indexOf(`--${name}`);
   return i === -1 ? fallback : argv[i + 1];
 };
-const API = (argOf("api", process.env.EDITIO_API || "https://editio-api.dotsyazilim1.workers.dev")).replace(/\/+$/, "");
+const API = (argOf("api", process.env.EDITIO_API || "https://editio-api.editio.workers.dev")).replace(/\/+$/, "");
 const ONLY = (argOf("only", "") || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 const CASES = [

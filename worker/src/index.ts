@@ -17,7 +17,6 @@ interface Env {
   DB: D1Database;
   ADMIN_TOKEN?: string;
   EDITIO_API_KEY?: string;
-  CACHE_TTL?: string;
 }
 
 type Match = "exact" | "minor" | "major" | "latest" | "none";
@@ -53,7 +52,13 @@ const MAX_TOTAL_CHARS = 16000;
 function json(data: unknown, status = 200, extra: Record<string, string> = {}) {
   return new Response(JSON.stringify(data, null, 2), {
     status,
-    headers: { ...JSON_HEADERS, ...extra },
+    headers: {
+      ...JSON_HEADERS,
+      // Workers Cache: 200 yanıtları edge'de tut; hataları cache'leme.
+      "cache-control":
+        status === 200 ? "public, max-age=3600, stale-while-revalidate=300" : "no-store",
+      ...extra,
+    },
   });
 }
 
@@ -896,17 +901,32 @@ async function runMaintenance(env: Env) {
   return stats ?? {};
 }
 
-async function handleMaintenance(req: Request, env: Env) {
+async function purgeCache(ctx: ExecutionContext) {
+  try {
+    await (ctx as any).cache?.purge?.({ purgeEverything: true });
+  } catch (e: any) {
+    console.error("cache purge failed", e?.message ?? e);
+  }
+}
+
+async function handleMaintenance(req: Request, env: Env, ctx: ExecutionContext) {
   if (!adminOk(req, env)) return err("unauthorized", 401, "unauthorized");
   try {
     const stats = await runMaintenance(env);
+    await purgeCache(ctx);
     return json({ ok: true, maintenance: "complete", ...stats });
   } catch (e: any) {
     return err(`maintenance failed: ${e?.message ?? e}`, 500, "d1_error");
   }
 }
 
-async function handleIngest(req: Request, env: Env) {
+async function handlePurge(req: Request, env: Env, ctx: ExecutionContext) {
+  if (!adminOk(req, env)) return err("unauthorized", 401, "unauthorized");
+  await purgeCache(ctx);
+  return json({ ok: true, cache: "purged" });
+}
+
+async function handleIngest(req: Request, env: Env, ctx: ExecutionContext) {
   if (!adminOk(req, env)) return err("unauthorized", 401, "unauthorized");
   let body: any;
   try {
@@ -1101,6 +1121,7 @@ async function handleIngest(req: Request, env: Env) {
     }
   }
 
+  await purgeCache(ctx);
   return json({ ok: true, library: lib.id, version, received: chunks.length, chunk_count: count ?? null });
 }
 
@@ -1139,11 +1160,15 @@ export default {
       }
 
       if (req.method === "POST" && url.pathname === "/v1/admin/ingest") {
-        return await handleIngest(req, env);
+        return await handleIngest(req, env, ctx);
       }
 
       if (req.method === "POST" && url.pathname === "/v1/admin/maintenance") {
-        return await handleMaintenance(req, env);
+        return await handleMaintenance(req, env, ctx);
+      }
+
+      if (req.method === "POST" && url.pathname === "/v1/admin/purge") {
+        return await handlePurge(req, env, ctx);
       }
 
       if (req.method !== "GET") return err("method not allowed", 405, "method_not_allowed");
@@ -1152,36 +1177,9 @@ export default {
       if (url.pathname === "/v1/versions") return await handleVersions(url, env);
       if (url.pathname === "/v1/section") return await handleSection(url, env);
 
-      // cheap endpoints that still cost a scan: reuse the edge cache
-      if (url.pathname === "/v1/libraries" || url.pathname === "/v1/stats") {
-        const cache = caches.default;
-        const cacheKey = new Request(url.toString(), { method: "GET" });
-        const hit = await cache.match(cacheKey);
-        if (hit) return hit;
-        const res =
-          url.pathname === "/v1/stats" ? await handleStats(env) : await handleLibraries(url, env);
-        if (res.status === 200) {
-          const cached = new Response(res.clone().body, res);
-          cached.headers.set("cache-control", "public, max-age=600");
-          ctx.waitUntil(cache.put(cacheKey, cached.clone()));
-        }
-        return res;
-      }
-
-      if (url.pathname === "/v1/docs") {
-        const cache = caches.default;
-        const cacheKey = new Request(url.toString(), { method: "GET" });
-        const hit = await cache.match(cacheKey);
-        if (hit) return hit;
-        const res = await handleDocs(url, env);
-        if (res.status === 200) {
-          const ttl = Number(env.CACHE_TTL ?? 3600);
-          const cached = new Response(res.clone().body, res);
-          cached.headers.set("cache-control", `public, max-age=${ttl}`);
-          ctx.waitUntil(cache.put(cacheKey, cached.clone()));
-        }
-        return res;
-      }
+      if (url.pathname === "/v1/libraries") return await handleLibraries(url, env);
+      if (url.pathname === "/v1/stats") return await handleStats(env);
+      if (url.pathname === "/v1/docs") return await handleDocs(url, env);
 
       return err("not found", 404, "not_found");
     } catch (e: any) {
@@ -1191,7 +1189,9 @@ export default {
 
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(
-      runMaintenance(env).catch((e: any) => console.error("maintenance failed", e?.message ?? e)),
+      runMaintenance(env)
+        .then(() => purgeCache(ctx))
+        .catch((e: any) => console.error("maintenance failed", e?.message ?? e)),
     );
   },
 };

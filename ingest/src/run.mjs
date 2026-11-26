@@ -21,7 +21,7 @@ import { makePusher } from "./push.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const root = join(HERE, "..", "..");
 
-const API = (process.env.EDITIO_API ?? "https://editio-api.dotsyazilim1.workers.dev").replace(/\/+$/, "");
+const API = (process.env.EDITIO_API ?? "https://editio-api.editio.workers.dev").replace(/\/+$/, "");
 const ADMIN_TOKEN = process.env.EDITIO_ADMIN_TOKEN ?? "";
 const SEA = process.argv.includes("--sea");
 const WORKER_API = SEA ? process.env.EDITIO_SEA_API : API;
