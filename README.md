@@ -271,6 +271,13 @@ printf '%s' "$ADMIN_TOKEN" | wr-editio secret put ADMIN_TOKEN
 - Hesap: `EDITIO_CF_ACCOUNT_ID` (`wr-editio`).
 - D1: `editio` → `1f3a7fb8-7c3a-4d15-bc98-c18675f1133b` (komutlar `DB` binding'i + `database_id` ile çalışır)
 - Worker: `editio-api` → <https://editio-api.editio.workers.dev>
+- Site: `editio_web` repo'su, Pages projesi `editio` (aynı hesap) →
+  <https://editio.dots.net.tr>. Özel alan adı CNAME'i `dots.net.tr` zone'unda
+  (o zone Mivo hesabında kalıyor), sertifika projede `active`.
+- Taşıma geçmişi: API ilk kez `wr-context7` hesabında `docs7-api` adıyla
+  yayınlanmıştı; 2026-11-27'de `wr-editio` hesabına taşındı. Eski worker + D1
+  silinmedi, salt-okunur yedek olarak duruyor
+  (<https://editio-api.dotsyazilim1.workers.dev>); hiçbir istemci oraya bakmıyor.
 - Secret: `ADMIN_TOKEN` (yalnızca ingest için). Public okuma anahtarsız.
 - Opsiyonel: `EDITIO_API_KEY` secret'ı set edilirse tüm okuma uçları Bearer ister.
   Daha önce `DOCS_API_KEY` set edildiyse yeni adla yeniden set edilmeli.
