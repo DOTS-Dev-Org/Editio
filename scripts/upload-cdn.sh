@@ -8,7 +8,7 @@
 #   MIVO_CF_API_TOKEN / MIVO_CF_ACCOUNT_ID (used if the former are unset;
 #   same names as the GitHub Actions secrets and the local multi-account
 #   bootstrap, e.g. after `source .../cloudflare-multi-account.zsh`).
-# Wrangler: $WRANGLER if set, else `npx wrangler`.
+# Wrangler: $WRANGLER (path to binary) if set, else `npx wrangler`.
 set -euo pipefail
 
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -24,8 +24,11 @@ if [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ] && [ -n "${MIVO_CF_ACCOUNT_ID:-}" ]; then
   export CLOUDFLARE_ACCOUNT_ID
 fi
 
-# shellcheck disable=SC2206 # intentional word-splitting of "npx wrangler"
-WR=(${WRANGLER:-npx wrangler})
+if [ -n "${WRANGLER:-}" ]; then
+  WR=("$WRANGLER") # single binary path (may contain spaces)
+else
+  WR=(npx wrangler)
+fi
 
 for f in "$DIST"/packs/*.gz; do
   [ -e "$f" ] || continue
