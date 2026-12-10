@@ -48,7 +48,7 @@ function clean(text) {
     .trim();
 }
 
-export function slugify(s) {
+function slugify(s) {
   return String(s)
     .toLowerCase()
     .trim()
@@ -102,7 +102,7 @@ function markdownSections(text) {
     if (m) heads.push({ idx: i, level: m[1].length, title: m[2].trim() });
   }
 
-  return sliceSections(lines, heads, (h) => h.title);
+  return sliceSections(lines, heads);
 }
 
 function rstSections(text) {
@@ -131,7 +131,7 @@ function rstSections(text) {
   // drop the underline lines from bodies
   const cleanLines = lines.slice();
   for (const h of heads) cleanLines[h.underline] = "";
-  return sliceSections(cleanLines, heads, (h) => h.title);
+  return sliceSections(cleanLines, heads);
 }
 
 function adocSections(text) {
@@ -141,7 +141,7 @@ function adocSections(text) {
     const m = ADOC_HEADING.exec(lines[i]);
     if (m) heads.push({ idx: i, level: m[1].length, title: m[2].trim() });
   }
-  return sliceSections(lines, heads, (h) => h.title);
+  return sliceSections(lines, heads);
 }
 
 function podSections(text) {
@@ -151,10 +151,10 @@ function podSections(text) {
     const m = POD_HEADING.exec(lines[i]);
     if (m) heads.push({ idx: i, level: Number(m[1]), title: m[2].trim() });
   }
-  return sliceSections(lines, heads, (h) => h.title);
+  return sliceSections(lines, heads);
 }
 
-function sliceSections(lines, heads, titleOf) {
+function sliceSections(lines, heads) {
   if (!heads.length) return [];
   const out = [];
   const stack = [];
@@ -163,10 +163,10 @@ function sliceSections(lines, heads, titleOf) {
     const head = heads[i];
     const end = i + 1 < heads.length ? heads[i + 1].idx : lines.length;
     while (stack.length && stack.at(-1).level >= head.level) stack.pop();
-    const path = [...stack.map((s) => s.title), titleOf(head)];
-    stack.push({ level: head.level, title: titleOf(head) });
+    const path = [...stack.map((s) => s.title), head.title];
+    stack.push({ level: head.level, title: head.title });
     const body = lines.slice(head.idx + 1, end).join("\n").trim();
-    out.push({ title: titleOf(head), level: head.level, path, body });
+    out.push({ title: head.title, level: head.level, path, body });
   }
   return out;
 }
@@ -372,25 +372,6 @@ function htmlSections(text) {
   return markdownSections(htmlToMarkdown(text));
 }
 
-/* ---- Jupyter notebooks: markdown cells + fenced code cells ---- */
-function ipynbSections(text) {
-  let nb;
-  try {
-    nb = JSON.parse(text);
-  } catch {
-    return [];
-  }
-  const lang = nb?.metadata?.kernelspec?.language ?? nb?.metadata?.language_info?.name ?? "python";
-  const parts = [];
-  for (const cell of nb.cells ?? []) {
-    const src = Array.isArray(cell.source) ? cell.source.join("") : String(cell.source ?? "");
-    if (!src.trim()) continue;
-    if (cell.cell_type === "markdown") parts.push(src);
-    else if (cell.cell_type === "code") parts.push("```" + lang + "\n" + src + "\n```");
-  }
-  return markdownSections(parts.join("\n\n"));
-}
-
 /* ---- GNU Texinfo ---- */
 const TEXI_HEADING = /^@(chapter|section|subsection|subsubsection|unnumbered|unnumberedsec|appendix)\s+(.+?)\s*$/;
 const TEXI_LEVEL = { chapter: 1, unnumbered: 1, appendix: 1, section: 2, unnumberedsec: 2, subsection: 3, subsubsection: 4 };
@@ -402,7 +383,7 @@ function texiSections(text) {
     const m = TEXI_HEADING.exec(lines[i]);
     if (m) heads.push({ idx: i, level: TEXI_LEVEL[m[1]] ?? 3, title: m[2].replace(/[{}@]/g, "").trim() });
   }
-  return sliceSections(lines, heads, (h) => h.title).map((s) => ({
+  return sliceSections(lines, heads).map((s) => ({
     ...s,
     body: s.body.replace(/^@(c|comment|ignore)\b.*$/gm, "").replace(/@[a-z]+\{([^}]*)\}/g, "$1"),
   }));
@@ -416,7 +397,7 @@ function rdocSections(text) {
     const m = /^(={1,6})\s+(.+?)\s*$/.exec(lines[i]);
     if (m) heads.push({ idx: i, level: m[1].length, title: m[2].trim() });
   }
-  return sliceSections(lines, heads, (h) => h.title);
+  return sliceSections(lines, heads);
 }
 
 /* ---- DocBook (XML / SGML): title + sect bodies ---- */
@@ -478,7 +459,7 @@ function nasmSections(text) {
     const raw = (m[3] ?? "").trim() || m[2];
     heads.push({ idx: i, level: NASM_LEVEL[m[1]] ?? 3, title: nasmClean(raw) });
   }
-  return sliceSections(lines, heads, (h) => h.title).map((s) => ({ ...s, body: nasmClean(s.body) }));
+  return sliceSections(lines, heads).map((s) => ({ ...s, body: nasmClean(s.body) }));
 }
 
 function nasmClean(s) {
@@ -501,7 +482,6 @@ function nasmClean(s) {
 function pickParser(relPath, text) {
   const p = relPath.toLowerCase();
   if (p.endsWith(".html") || p.endsWith(".htm")) return htmlSections;
-  if (p.endsWith(".ipynb")) return ipynbSections;
   if (p.endsWith(".txt")) return /^#{1,6}\s/m.test(text) ? markdownSections : rstSections;
   if (p.endsWith(".rst")) return rstSections;
   if (p.endsWith(".adoc") || p.endsWith(".asciidoc")) return adocSections;
@@ -522,7 +502,7 @@ function pickParser(relPath, text) {
 /**
  * @returns {Array<{title,heading_path,page,anchor,lang,kind,content,source_url,key}>}
  */
-export function parseDocument({ text, relPath, docsPath, repo, libraryId, version, urlTemplate, defaultLang }) {
+export function parseDocument({ text, relPath, docsPath, repo, libraryId, version, urlTemplate }) {
   const raw = stripFrontmatter(text);
   const parser = pickParser(relPath, raw);
   let sections = parser(raw);
@@ -544,7 +524,7 @@ export function parseDocument({ text, relPath, docsPath, repo, libraryId, versio
   for (const s of sections) {
     const body = clean(s.body);
     if (body.length < 40) continue;
-    const lang = dominantLang(body) ?? defaultLang ?? null;
+    const lang = dominantLang(body) ?? null;
     const fenced = body.split(FENCE).length - 1;
     const kind = fenced >= 2 && body.length < 4000 ? "code" : "prose";
     // Repeated headings ("Example", "Usage") on one page would collide on

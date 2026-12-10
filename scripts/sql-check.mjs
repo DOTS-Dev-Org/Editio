@@ -40,11 +40,11 @@ const chunks = [
 ];
 
 const ins = db.prepare(
-  `INSERT INTO chunks (key,library_id,version,major,title,heading_path,page,anchor,lang,kind,source_url,content)
-   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+  `INSERT INTO chunks (key,library_id,version,title,heading_path,page,anchor,lang,kind,source_url,content)
+   VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
 );
 for (const c of chunks) {
-  ins.run(c.key, lib.id, version, 1, c.title, c.hp, c.page, c.key, "ts", "prose", "https://example.test", c.body);
+  ins.run(c.key, lib.id, version, c.title, c.hp, c.page, c.key, "ts", "prose", "https://example.test", c.body);
 }
 
 const CHUNK_COLS = `c.key, c.title, c.heading_path, c.page, c.anchor, c.lang, c.kind, c.source_url, c.content, c.version AS served_chunk_version`;

@@ -1,37 +1,72 @@
 /** Sparse git checkout of a docs subtree. */
-import { exec } from "node:child_process";
+import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { mkdtemp, rm, readdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 
-const run = promisify(exec);
+const run = promisify(execFile);
+const OPTS = { maxBuffer: 1024 * 1024 * 64, timeout: 300000 };
 
-export async function sparseCheckout({ repo, docsPath, branch = "HEAD", timeoutMs = 300000 }) {
+const REF_OK = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
+function safeRef(ref) {
+  return typeof ref === "string" && REF_OK.test(ref) && !ref.includes("..") && !ref.includes("//") ? ref : null;
+}
+
+export async function sparseCheckout({ repo, docsPath, branch = "HEAD" }) {
   const dir = await mkdtemp(join(tmpdir(), "editio-"));
   const url = `https://github.com/${repo}.git`;
+  const safeBranch = branch === "HEAD" ? null : safeRef(branch);
   try {
-    const branchArg = branch && branch !== "HEAD" ? `--branch ${branch}` : "";
-    await run(`git clone --depth 1 --filter=blob:none --sparse ${branchArg} ${url} .`, {
-      cwd: dir,
-      maxBuffer: 1024 * 1024 * 64,
-      timeout: timeoutMs,
-    });
+    const cloneArgs = ["clone", "--depth", "1", "--filter=blob:none", "--sparse"];
+    if (safeBranch) cloneArgs.push("--branch", safeBranch);
+    cloneArgs.push(url, ".");
+    await run("git", cloneArgs, { cwd: dir, ...OPTS });
     if (docsPath && docsPath !== "." && docsPath !== "") {
-      await run(`git sparse-checkout set --no-cone "${docsPath}"`, {
-        cwd: dir,
-        maxBuffer: 1024 * 1024 * 64,
-        timeout: timeoutMs,
-      });
+      await run("git", ["sparse-checkout", "set", "--no-cone", docsPath], { cwd: dir, ...OPTS });
     } else {
-      await run(`git sparse-checkout disable`, { cwd: dir, timeout: timeoutMs }).catch(() => {});
+      await run("git", ["sparse-checkout", "disable"], { cwd: dir, ...OPTS }).catch(() => {});
     }
-    const commit = (await run("git rev-parse HEAD", { cwd: dir })).stdout.trim();
+    const commit = (await run("git", ["rev-parse", "HEAD"], { cwd: dir })).stdout.trim();
     return { dir, commit };
   } catch (e) {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
-    throw new Error(`clone ${repo} failed: ${String(e?.message ?? e).split("\n")[0]}`);
+    throw new Error(`clone ${repo}@${safeBranch ?? "HEAD"} failed: ${String(e?.message ?? e).split("\n")[0]}`);
   }
+}
+
+/**
+ * Find which ref in the docs repo corresponds to a resolved version.
+ * Priority: catalog `docsRef` template > same-repo version tag (`versionRef`)
+ * > `v<version>` / `<version>`. Returns kind "tag" (exact release content),
+ * "branch", or "head" (docs HEAD — caller must label it snapshot-, not exact).
+ */
+export async function resolveDocsRef({ repo, docsRef, version, versionRef }) {
+  const url = `https://github.com/${repo}.git`;
+  const versionRefSafe = safeRef(versionRef);
+  const candidates = [
+    docsRef ? safeRef(String(docsRef).replaceAll("{version}", String(version ?? ""))) : null,
+    versionRefSafe,
+    version && version !== "latest" ? safeRef(`v${version}`) : null,
+    version && version !== "latest" ? safeRef(String(version)) : null,
+  ].filter((c, i, a) => c && a.indexOf(c) === i);
+
+  const patterns = ["HEAD"];
+  for (const c of candidates) patterns.push(`refs/tags/${c}`, `refs/tags/${c}^{}`, `refs/heads/${c}`);
+  const { stdout } = await run("git", ["ls-remote", "--exit-code", url, ...patterns], { timeout: 60000 });
+  const map = new Map();
+  for (const line of stdout.split("\n")) {
+    const [sha, ref] = line.trim().split(/\s+/);
+    if (sha && ref) map.set(ref, sha);
+  }
+  for (const c of candidates) {
+    const peeled = map.get(`refs/tags/${c}^{}`);
+    const tag = map.get(`refs/tags/${c}`);
+    if (peeled || tag) return { ref: c, kind: "tag", commit: peeled || tag };
+    const head = map.get(`refs/heads/${c}`);
+    if (head) return { ref: c, kind: "branch", commit: head };
+  }
+  return { ref: "HEAD", kind: "head", commit: map.get("HEAD") ?? null };
 }
 
 export async function cleanup(dir) {
@@ -86,7 +121,7 @@ export async function listFiles({ root, docsPath, include = ["**/*.md"], exclude
         if (!inc.some((r) => r.test(rel))) continue;
         const st = await stat(full).catch(() => null);
         if (!st || st.size === 0 || st.size > 2_000_000) continue;
-        found.push({ rel, full, size: st.size });
+        found.push({ rel, full });
       }
       if (found.length >= maxFiles * 6) return;
     }
@@ -106,5 +141,5 @@ export async function listFiles({ root, docsPath, include = ["**/*.md"], exclude
   });
 
   scored.sort((a, b) => b.s - a.s);
-  return scored.slice(0, maxFiles);
+  return scored.slice(0, maxFiles).map(({ rel, full }) => ({ rel, full }));
 }

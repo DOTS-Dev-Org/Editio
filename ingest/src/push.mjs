@@ -1,8 +1,11 @@
 /** Push parsed chunks to the editio Worker admin endpoint. */
 
+// ponytail: 40 stays — it was the earlier size; 40-chunk batches kept 93
+// libraries inside the daily D1 write quota, while larger batches have not
+// been measured against the quota. Raise only after measuring.
 const BATCH = 40;
 
-export function makePusher({ api, adminToken, verbose = true, append = false }) {
+export function makePusher({ api, adminToken, append = false }) {
   const base = api.replace(/\/+$/, "");
 
   async function post(body) {
@@ -36,9 +39,9 @@ export function makePusher({ api, adminToken, verbose = true, append = false }) 
         chunks: slice,
       });
       sent += slice.length;
-      if (verbose) process.stdout.write(`\r    pushed ${sent}/${chunks.length}  `);
+      process.stdout.write(`\r    pushed ${sent}/${chunks.length}  `);
     }
-    if (verbose) process.stdout.write("\n");
+    process.stdout.write("\n");
     if (!chunks.length) {
       // still register the library/version so it is visible
       await post({
@@ -57,5 +60,5 @@ export function makePusher({ api, adminToken, verbose = true, append = false }) 
     return sent;
   }
 
-  return { pushLibrary, post };
+  return { pushLibrary };
 }

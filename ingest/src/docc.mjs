@@ -2,8 +2,8 @@
 
 const UA = { "user-agent": "editio-ingest/1.0 (+https://github.com/DOTS-Dev-Org/editio)" };
 
-async function getJson(url, timeoutMs = 30000) {
-  const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(timeoutMs) });
+async function getJson(url) {
+  const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(30000) });
   if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
   return res.json();
 }
@@ -17,13 +17,11 @@ export async function collectDoccPages({
   baseUrl,
   root,
   maxFiles = 150,
-  concurrency = 6,
   seeds = [],
 }) {
   const index = await getJson(indexUrl);
   const queue = [];
   const seen = new Set();
-  const meta = new Map();
 
   function pushRef(ref) {
     if (!ref?.url) return;
@@ -31,7 +29,6 @@ export async function collectDoccPages({
     if (!url.startsWith(root)) return;
     if (seen.has(url)) return;
     seen.add(url);
-    meta.set(url, { title: ref.title ?? url, role: ref.role, kind: ref.kind });
     queue.push(url);
   }
 
@@ -53,7 +50,7 @@ export async function collectDoccPages({
   for (const seed of seeds) {
     const url = typeof seed === "string" ? seed : seed?.url;
     if (!url) continue;
-    pushRef({ url, title: typeof seed === "string" ? url.split("/").pop() : seed.title });
+    pushRef({ url });
   }
 
   pushTopicSections(index);
@@ -65,7 +62,7 @@ export async function collectDoccPages({
   const pages = [];
   let cursor = 0;
   while (cursor < queue.length && pages.length < maxFiles) {
-    const batch = queue.slice(cursor, cursor + concurrency);
+    const batch = queue.slice(cursor, cursor + 6);
     cursor += batch.length;
     const fetched = await Promise.all(
       batch.map(async (url) => {
@@ -79,7 +76,7 @@ export async function collectDoccPages({
     );
     for (const item of fetched) {
       if (!item) continue;
-      pages.push({ url: item.url, json: item.json, meta: meta.get(item.url) });
+      pages.push({ url: item.url, json: item.json });
       pushTopicSections(item.json);
       if (pages.length >= maxFiles) break;
     }

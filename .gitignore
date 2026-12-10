@@ -4,3 +4,6 @@ worker/.dev.vars
 .wrangler/
 *.log
 .tmp/
+
+__pycache__/
+*.pyc

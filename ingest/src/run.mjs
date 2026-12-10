@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveVersion } from "./versions.mjs";
-import { sparseCheckout, cleanup, listFiles } from "./source.mjs";
+import { sparseCheckout, cleanup, listFiles, resolveDocsRef } from "./source.mjs";
 import { parseDocument, doccPageToMarkdown } from "./parse.mjs";
 import { collectDoccPages } from "./docc.mjs";
 import { makePusher } from "./push.mjs";
@@ -23,8 +23,6 @@ const root = join(HERE, "..", "..");
 
 const API = (process.env.EDITIO_API ?? "https://editio-api.editio.workers.dev").replace(/\/+$/, "");
 const ADMIN_TOKEN = process.env.EDITIO_ADMIN_TOKEN ?? "";
-const SEA = process.argv.includes("--sea");
-const WORKER_API = SEA ? process.env.EDITIO_SEA_API : API;
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -64,12 +62,12 @@ if (!dry && !ADMIN_TOKEN) {
   process.exit(2);
 }
 
-const pusher = makePusher({ api: WORKER_API, adminToken: ADMIN_TOKEN, append });
+const pusher = makePusher({ api: API, adminToken: ADMIN_TOKEN, append });
 
 async function ingestDocc(src) {
   const t0 = Date.now();
-  const ver = await resolveVersion(src.versionSource);
-  const version = ver.version ?? "latest";
+  // DocC has no versioned repo ref to check out; label honestly as a dated snapshot.
+  const version = `snapshot-${new Date().toISOString().slice(0, 10)}`;
   const limit = Math.min(maxFiles, src.maxFiles ?? maxFiles);
   const pages = await collectDoccPages({ ...src.docc, maxFiles: limit });
   const chunks = [];
@@ -85,7 +83,6 @@ async function ingestDocc(src) {
       libraryId: src.id,
       version,
       urlTemplate: src.urlTemplate,
-      defaultLang: src.defaultLang,
     });
     chunks.push(...parsed);
   }
@@ -97,9 +94,7 @@ async function ingestDocc(src) {
         name: src.name,
         description: src.description,
         homepage: src.homepage,
-        repo: src.repo,
         license: src.license,
-        source_url: src.homepage,
         aliases: src.aliases,
         popularity: src.popularity,
       },
@@ -111,6 +106,9 @@ async function ingestDocc(src) {
   } else {
     console.log(`    (dry) ${pages.length} docc pages -> ${chunks.length} chunks`);
   }
+  if (!chunks.length) {
+    throw new Error(`zero chunks from DocC ${src.id} (${pages.length} pages) — refusing to publish empty index`);
+  }
   return { ok: true, name: src.name, id: src.id, version, files: pages.length, chunks: chunks.length, bytes, ms: Date.now() - t0 };
 }
 
@@ -118,17 +116,29 @@ async function ingestOne(src) {
   if (src.docc) return ingestDocc(src);
   const t0 = Date.now();
   const ver = await resolveVersion(src.versionSource);
-  const version = ver.version ?? "latest";
+  const registryVersion = ver.version ?? "latest";
+  // Only trust a github-tags ref when the tag lives in the docs repo itself.
+  const sameRepoRef =
+    ver.ref && src.versionSource?.package?.toLowerCase() === src.repo?.toLowerCase() ? ver.ref : null;
+  const plan = await resolveDocsRef({
+    repo: src.repo,
+    docsRef: src.docsRef,
+    version: registryVersion,
+    versionRef: sameRepoRef,
+  }).catch(() => ({ ref: "HEAD", kind: "head", commit: null }));
   let dir;
   try {
-    const co = await sparseCheckout({ repo: src.repo, docsPath: src.docsPath ?? "" });
+    const co = await sparseCheckout({ repo: src.repo, docsPath: src.docsPath ?? "", branch: plan.ref });
     dir = co.dir;
+    // Exact release label only when the cloned ref is the version tag itself.
+    // Otherwise this is a docs-HEAD snapshot — say so, never fake the version.
+    const version = plan.kind === "tag" ? registryVersion : `snapshot-${co.commit.slice(0, 8)}`;
     const files = await listFiles({
       root: dir,
       docsPath: src.docsPath ?? "",
       include: src.include ?? ["**/*.md"],
       exclude: src.exclude ?? [],
-      maxFiles,
+      maxFiles: Math.min(maxFiles, src.maxFiles ?? maxFiles),
     });
 
     const chunks = [];
@@ -148,12 +158,17 @@ async function ingestOne(src) {
         libraryId: src.id,
         version,
         urlTemplate: src.urlTemplate,
-        defaultLang: src.defaultLang,
       });
       chunks.push(...parsed);
     }
 
     const bytes = chunks.reduce((n, c) => n + c.content.length, 0);
+    // A resolved ref that yields nothing is a wrong tag/path combination,
+    // not an empty library. Failing here keeps the previous index intact
+    // instead of replacing it with a ready-but-empty version row.
+    if (!chunks.length) {
+      throw new Error(`zero chunks from ${src.repo}@${plan.ref} (${files.length} files) — refusing to publish empty index`);
+    }
     if (!dry) {
       await pusher.pushLibrary({
         library: {
@@ -161,9 +176,7 @@ async function ingestOne(src) {
           name: src.name,
           description: src.description,
           homepage: src.homepage,
-          repo: src.repo,
           license: src.license,
-          source_url: src.homepage,
           aliases: src.aliases,
           popularity: src.popularity,
         },

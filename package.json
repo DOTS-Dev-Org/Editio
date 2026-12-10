@@ -11,14 +11,13 @@
   "scripts": {
     "ingest": "node ingest/src/run.mjs",
     "ingest:list": "node ingest/src/run.mjs --list",
-    "catalog": "node ingest/src/merge-catalog.mjs",
+    "check-stale": "node ingest/src/check-stale.mjs",
     "cli": "node cli/bin/editio.mjs",
     "eval": "node ingest/src/eval.mjs",
     "probe": "node scripts/probe.mjs",
     "check": "node scripts/check-format.mjs",
     "agent:test": "node scripts/agent-test.mjs",
     "verify:new": "node scripts/verify-new-libraries.mjs",
-    "migrate:editio": "bash scripts/migrate-editio.sh",
     "deploy": "cd worker && wrangler deploy"
   }
 }

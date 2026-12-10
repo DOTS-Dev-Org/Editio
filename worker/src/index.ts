@@ -2,7 +2,7 @@
  * editio — version-aware documentation API on Cloudflare Workers + D1 (FTS5).
  *
  * Public:
- *   GET /v1/search?libraryName=&query=      resolve library -> libraryId
+ *   GET /v1/search?libraryName=             resolve library -> libraryId
  *   GET /v1/libraries?q=                    browse
  *   GET /v1/versions?libraryId=
  *   GET /v1/docs?libraryId=&query=&version=&lang=&limit=
@@ -16,7 +16,6 @@
 interface Env {
   DB: D1Database;
   ADMIN_TOKEN?: string;
-  EDITIO_API_KEY?: string;
 }
 
 type Match = "exact" | "minor" | "major" | "latest" | "none";
@@ -24,7 +23,7 @@ type Match = "exact" | "minor" | "major" | "latest" | "none";
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "access-control-allow-origin": "*",
-  "access-control-allow-headers": "authorization,content-type,x-admin-token",
+  "access-control-allow-headers": "content-type,x-admin-token",
   "access-control-allow-methods": "GET,POST,OPTIONS",
 };
 
@@ -49,15 +48,15 @@ function truncateSafe(text: string, max: number): { text: string; cut: boolean }
 const MAX_SECTION_CHARS = 3200;
 const MAX_TOTAL_CHARS = 16000;
 
-function json(data: unknown, status = 200, extra: Record<string, string> = {}) {
+function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data, null, 2), {
     status,
     headers: {
       ...JSON_HEADERS,
-      // Workers Cache: 200 yanıtları edge'de tut; hataları cache'leme.
+      // Workers Cache: 200 yanıtları edge'de 24s tut (ingest purgeEverything
+      // ile geçersiz kılıyor); hataları cache'leme.
       "cache-control":
-        status === 200 ? "public, max-age=3600, stale-while-revalidate=300" : "no-store",
-      ...extra,
+        status === 200 ? "public, max-age=86400, stale-while-revalidate=300" : "no-store",
     },
   });
 }
@@ -101,27 +100,42 @@ interface VersionRow {
   major: number | null;
 }
 
+interface VersionRowFull extends VersionRow {
+  indexed_at: string | null;
+  source_commit: string | null;
+}
+
 async function resolveVersion(
   db: D1Database,
   libraryId: string,
   requested?: string,
-): Promise<{ served: string | null; match: Match; available: string[] }> {
+): Promise<{
+  served: string | null;
+  match: Match;
+  available: string[];
+  indexed_at: string | null;
+  source_commit: string | null;
+}> {
   const { results } = await db
-    .prepare(`SELECT version, major FROM versions WHERE library_id = ? AND status = 'ready'`)
+    .prepare(`SELECT version, major, indexed_at, source_commit FROM versions WHERE library_id = ? AND status = 'ready'`)
     .bind(libraryId)
-    .all<VersionRow>();
+    .all<VersionRowFull>();
 
   const rows = results ?? [];
   const available = rows.map((r) => r.version).sort(cmpVersion).reverse();
-  if (!rows.length) return { served: null, match: "none", available };
+  const meta = (served: string | null) => {
+    const row = rows.find((r) => r.version === served);
+    return { indexed_at: row?.indexed_at ?? null, source_commit: row?.source_commit ?? null };
+  };
+  if (!rows.length) return { served: null, match: "none", available, ...meta(null) };
 
   const latest = available[0];
   const req = (requested ?? "").trim().replace(/^v/, "");
-  if (!req) return { served: latest, match: "latest", available };
+  if (!req) return { served: latest, match: "latest", available, ...meta(latest) };
 
   // exact
   const exact = available.find((v) => v === req || v.replace(/^v/, "") === req);
-  if (exact) return { served: exact, match: "exact", available };
+  if (exact) return { served: exact, match: "exact", available, ...meta(exact) };
 
   const want = parseVersion(req);
   if (want) {
@@ -134,7 +148,7 @@ async function resolveVersion(
       .map((r) => r.version)
       .sort(cmpVersion)
       .reverse();
-    if (minorHits.length) return { served: minorHits[0], match: "minor", available };
+    if (minorHits.length) return { served: minorHits[0], match: "minor", available, ...meta(minorHits[0]) };
 
     // major: 5.x
     const majorHits = rows
@@ -142,10 +156,10 @@ async function resolveVersion(
       .map((r) => r.version)
       .sort(cmpVersion)
       .reverse();
-    if (majorHits.length) return { served: majorHits[0], match: "major", available };
+    if (majorHits.length) return { served: majorHits[0], match: "major", available, ...meta(majorHits[0]) };
   }
 
-  return { served: latest, match: "latest", available };
+  return { served: latest, match: "latest", available, ...meta(latest) };
 }
 
 /* ------------------------------------------------------------------ */
@@ -176,7 +190,7 @@ interface QTerm {
   ident: boolean;
 }
 
-function queryTermsW(q: string, max = 12): QTerm[] {
+function queryTermsW(q: string): QTerm[] {
   const raw: QTerm[] = [];
   for (const piece of q.split(/[^\p{L}\p{N}_$#.]+/u)) {
     const t = piece.replace(/^[._]+|[._]+$/g, "");
@@ -196,7 +210,7 @@ function queryTermsW(q: string, max = 12): QTerm[] {
     if (!prev || r.w > prev.w) byTerm.set(r.t, r);
   }
   const terms = [...byTerm.values()].sort((a, b) => b.w - a.w);
-  return terms.slice(0, max);
+  return terms.slice(0, 12);
 }
 
 function escapeRe(s: string): string {
@@ -384,11 +398,8 @@ interface LibraryRow {
   name: string;
   description: string | null;
   homepage: string | null;
-  repo: string | null;
   license: string | null;
   popularity: number;
-  latest_version?: string | null;
-  alias?: string | null;
 }
 
 async function resolveLibraries(db: D1Database, needle: string, limit = 8) {
@@ -506,7 +517,6 @@ async function runSearch(
   // OR retrieval + coverage rerank: strict AND loses sections that use only
   // part of a multi-word intent ("proxy middleware request headers").
   const match = buildMatch(args.query);
-  if (!match) return { sections: [] as any[], quality: "none" as const };
   const placeholders = args.versions.map(() => "?").join(",");
   const fetchLimit = Math.min(120, Math.max(30, args.limit * 16));
   const sql = `
@@ -714,7 +724,7 @@ async function handleDocs(url: URL, env: Env) {
   const limit = Math.min(10, Math.max(1, Number(url.searchParams.get("limit") ?? 5) || 5));
 
   let lib = await env.DB.prepare(
-    `SELECT id, name, homepage, license, repo FROM libraries WHERE id = ?`,
+    `SELECT id, name, homepage, license FROM libraries WHERE id = ?`,
   )
     .bind(libraryId)
     .first<any>();
@@ -726,7 +736,7 @@ async function handleDocs(url: URL, env: Env) {
     if (hits.length && (hits[0].score ?? 0) >= 74) {
       const hit = hits[0];
       lib = await env.DB.prepare(
-        `SELECT id, name, homepage, license, repo FROM libraries WHERE id = ?`,
+        `SELECT id, name, homepage, license FROM libraries WHERE id = ?`,
       )
         .bind(hit.id)
         .first<any>();
@@ -775,6 +785,8 @@ async function handleDocs(url: URL, env: Env) {
     ...(resolvedFrom ? { resolved_from: resolvedFrom } : {}),
     requested_version: requested ?? null,
     served_version: resolved.served,
+    indexed_at: resolved.indexed_at,
+    source_commit: resolved.source_commit,
     match: requested ? resolved.match : "latest",
     available_versions: resolved.available.slice(0, 10),
     query,
@@ -813,7 +825,9 @@ async function handleStats(env: Env) {
   // versions.chunk_count is written at ingest finalize, so this avoids a
   // COUNT(*) over the whole chunks table (76k+ rows on every call).
   const vers = await env.DB.prepare(
-    `SELECT COUNT(*) AS n, COALESCE(SUM(chunk_count),0) AS c FROM versions WHERE status='ready'`,
+    `SELECT COUNT(*) AS n, COALESCE(SUM(chunk_count),0) AS c,
+            MAX(indexed_at) AS latest_indexed_at, MIN(indexed_at) AS oldest_indexed_at
+       FROM versions WHERE status='ready'`,
   ).first<any>();
   const bytes = await env.DB.prepare(`SELECT COALESCE(SUM(length(content)),0) AS n FROM chunks`).first<any>();
   return json({
@@ -822,6 +836,8 @@ async function handleStats(env: Env) {
     versions: vers?.n ?? 0,
     chunks: vers?.c ?? 0,
     content_bytes: bytes?.n ?? 0,
+    latest_indexed_at: vers?.latest_indexed_at ?? null,
+    oldest_indexed_at: vers?.oldest_indexed_at ?? null,
   });
 }
 
@@ -916,7 +932,8 @@ async function handleMaintenance(req: Request, env: Env, ctx: ExecutionContext) 
     await purgeCache(ctx);
     return json({ ok: true, maintenance: "complete", ...stats });
   } catch (e: any) {
-    return err(`maintenance failed: ${e?.message ?? e}`, 500, "d1_error");
+    console.error("maintenance failed", e?.message ?? e);
+    return err("maintenance failed", 500, "d1_error");
   }
 }
 
@@ -955,43 +972,34 @@ async function handleIngest(req: Request, env: Env, ctx: ExecutionContext) {
   if (append) {
     stmts.push(
       env.DB.prepare(
-        `INSERT OR IGNORE INTO libraries (id, name, description, homepage, repo, license, source_url, popularity, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR IGNORE INTO libraries (id, name, description, homepage, license, popularity)
+         VALUES (?, ?, ?, ?, ?, ?)`,
       ).bind(
         lib.id,
         lib.name,
         lib.description ?? null,
         lib.homepage ?? null,
-        lib.repo ?? null,
         lib.license ?? null,
-        lib.source_url ?? null,
         lib.popularity ?? 0,
-        now,
       ),
     );
   } else {
     stmts.push(
       env.DB.prepare(
-        `INSERT INTO libraries (id, name, description, homepage, repo, license, source_url, popularity, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO libraries (id, name, description, homepage, license, popularity)
+         VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name=excluded.name,
            description=COALESCE(excluded.description, libraries.description),
            homepage=COALESCE(excluded.homepage, libraries.homepage),
-           repo=COALESCE(excluded.repo, libraries.repo),
-           license=COALESCE(excluded.license, libraries.license),
-           source_url=COALESCE(excluded.source_url, libraries.source_url),
-           updated_at=excluded.updated_at`,
+           license=COALESCE(excluded.license, libraries.license)`,
       ).bind(
         lib.id,
         lib.name,
         lib.description ?? null,
         lib.homepage ?? null,
-        lib.repo ?? null,
         lib.license ?? null,
-        lib.source_url ?? null,
         lib.popularity ?? 0,
-        now,
       ),
     );
   }
@@ -1039,13 +1047,12 @@ async function handleIngest(req: Request, env: Env, ctx: ExecutionContext) {
     stmts.push(
       append
         ? env.DB.prepare(
-            `INSERT OR IGNORE INTO chunks (key, library_id, version, major, title, heading_path, page, anchor, lang, kind, source_url, content)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT OR IGNORE INTO chunks (key, library_id, version, title, heading_path, page, anchor, lang, kind, source_url, content)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           ).bind(
             key,
             lib.id,
             String(version),
-            major,
             c.title ?? null,
             c.heading_path ?? null,
             c.page ?? null,
@@ -1056,14 +1063,13 @@ async function handleIngest(req: Request, env: Env, ctx: ExecutionContext) {
             String(c.content).slice(0, 12000),
           )
         : env.DB.prepare(
-            `INSERT INTO chunks (key, library_id, version, major, title, heading_path, page, anchor, lang, kind, source_url, content)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `INSERT INTO chunks (key, library_id, version, title, heading_path, page, anchor, lang, kind, source_url, content)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(key) DO NOTHING`,
           ).bind(
             key,
             lib.id,
             String(version),
-            major,
             c.title ?? null,
             c.heading_path ?? null,
             c.page ?? null,
@@ -1079,7 +1085,8 @@ async function handleIngest(req: Request, env: Env, ctx: ExecutionContext) {
   try {
     await env.DB.batch(stmts);
   } catch (e: any) {
-    return err(`d1 batch failed: ${e?.message ?? e}`, 500, "d1_error");
+    console.error("d1 batch failed", e?.message ?? e);
+    return err("d1 batch failed", 500, "d1_error");
   }
 
   let count: number | undefined;
@@ -1142,7 +1149,7 @@ export default {
           name: "editio",
           description: "Version-aware documentation API for AI agents (D1 FTS5)",
           endpoints: [
-            "/v1/search?libraryName=&query=",
+            "/v1/search?libraryName=",
             "/v1/libraries?q=",
             "/v1/versions?libraryId=",
             "/v1/docs?libraryId=&query=&version=&lang=&limit=",
@@ -1150,13 +1157,6 @@ export default {
             "/v1/stats",
           ],
         });
-      }
-
-      // optional shared-key gate
-      if (env.EDITIO_API_KEY) {
-        const auth = req.headers.get("authorization") ?? "";
-        const provided = auth.replace(/^Bearer\s+/i, "") || url.searchParams.get("key") || "";
-        if (provided !== env.EDITIO_API_KEY) return err("unauthorized", 401, "unauthorized");
       }
 
       if (req.method === "POST" && url.pathname === "/v1/admin/ingest") {
@@ -1183,7 +1183,8 @@ export default {
 
       return err("not found", 404, "not_found");
     } catch (e: any) {
-      return err(e?.message ?? String(e), 500, "internal_error");
+      console.error("request failed", e?.message ?? e);
+      return err("internal error", 500, "internal_error");
     }
   },
 

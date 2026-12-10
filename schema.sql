@@ -6,11 +6,8 @@ CREATE TABLE IF NOT EXISTS libraries (
   name        TEXT NOT NULL,
   description TEXT,
   homepage    TEXT,
-  repo        TEXT,
   license     TEXT,
-  source_url  TEXT,
-  popularity  INTEGER NOT NULL DEFAULT 0,
-  updated_at  TEXT
+  popularity  INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS aliases (
@@ -23,9 +20,8 @@ CREATE TABLE IF NOT EXISTS versions (
   library_id    TEXT NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
   version       TEXT NOT NULL,
   major         INTEGER,
-  status        TEXT NOT NULL DEFAULT 'pending',   -- pending | ready | failed
+  status        TEXT NOT NULL DEFAULT 'pending',   -- pending | ready
   source_commit TEXT,
-  checksum      TEXT,
   chunk_count   INTEGER NOT NULL DEFAULT 0,
   indexed_at    TEXT,
   PRIMARY KEY (library_id, version)
@@ -37,7 +33,6 @@ CREATE TABLE IF NOT EXISTS chunks (
   key          TEXT NOT NULL UNIQUE,     -- stable id: lib@version:page#anchor
   library_id   TEXT NOT NULL,
   version      TEXT NOT NULL,
-  major        INTEGER,
   title        TEXT,
   heading_path TEXT,
   page         TEXT,
@@ -48,7 +43,6 @@ CREATE TABLE IF NOT EXISTS chunks (
   content      TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_chunks_lookup ON chunks(library_id, version);
-CREATE INDEX IF NOT EXISTS idx_chunks_page ON chunks(library_id, page);
 
 CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
   title,

@@ -1,0 +1,61 @@
+name: refresh-index
+
+# Daily changed-only re-ingest: check-stale.mjs compares each catalog entry
+# against upstream (registry version / docs HEAD sha) and only stale
+# libraries are cloned, parsed and pushed. The Worker cron (00:07 UTC) only
+# does D1 maintenance; this is the job that actually pulls fresh docs.
+# Requires repo secret EDITIO_ADMIN_TOKEN (same value as .env.ingest locally).
+# Optional repo variable INGEST_LIMIT caps libraries per run (D1 free-tier
+# daily write quota); remaining stale libraries are picked up next day.
+
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Comma-separated library needles (blank = all stale)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ingest
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      EDITIO_ADMIN_TOKEN: ${{ secrets.EDITIO_ADMIN_TOKEN }}
+      EDITIO_API: https://editio-api.editio.workers.dev
+      INGEST_LIMIT: ${{ vars.INGEST_LIMIT || '40' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Require admin token secret
+        run: |
+          if [ -z "$EDITIO_ADMIN_TOKEN" ]; then
+            echo "::error::EDITIO_ADMIN_TOKEN secret is not set (Settings > Secrets > Actions)"
+            exit 1
+          fi
+
+      - id: check
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          if [ -n "$ONLY" ]; then
+            node ingest/src/check-stale.mjs --only "$ONLY"
+          else
+            node ingest/src/check-stale.mjs
+          fi
+
+      - name: Re-ingest stale libraries
+        if: steps.check.outputs.count != '0'
+        run: node ingest/src/run.mjs --only "${{ steps.check.outputs.stale }}" --limit "$INGEST_LIMIT" --max-files 250 --concurrency 3

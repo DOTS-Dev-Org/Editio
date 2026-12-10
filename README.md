@@ -8,7 +8,7 @@ Adı Latince *editio* (basım/edisyon): her yanıt hangi edisyondan geldiğini t
 
 - API: <https://editio-api.editio.workers.dev>
 - Kapsam: **118 kütüphane** kataloğu; Rust/Go, frontend (Tailwind, shadcn/ui, Radix, TanStack Router, Redux Toolkit, Motion, Three.js, R3F, Zod), AI/ML (LangChain, LangGraph, LlamaIndex, OpenAI/Anthropic/Google SDK, MCP, Ollama, vLLM, llama.cpp, Transformers, Diffusers, Docling, Unstructured, PyMuPDF), mobil/masaüstü (SwiftUI, SwiftData, Jetpack Compose, Expo, Tauri, Avalonia), backend/altyapı (tRPC, Auth.js, Clerk, Better Auth, Stripe, Cloudflare Workers, Hono, Docker Compose, Kubernetes, Supabase, SQLAlchemy, Alembic, Mongoose, Firebase) ve medya (LiveKit Agents, Deepgram, ElevenLabs, FFmpeg) dahil
-- İndeks: **109 kütüphane · 131.003 section · 130,7 MB** — tamamı `editio` hesabındaki D1'de. Canlı durum: `/v1/stats`.
+- İndeks: **118 kütüphane · ~130K section · ~129 MB** — tamamı `editio` hesabındaki D1'de. Canlı durum: `/v1/stats`. Günlük tazeleme: GitHub Actions `refresh-index` (bkz. "Günlük tazeleme").
 - Assembly: resmî **NASM** manual kaynağı (`netwide-assembler/nasm`, BSD-2-Clause)
 - Backend: Workers + D1 (SQLite **FTS5**, harici içerik tablosu) + **Workers Cache** (tiered, global) — AI Search yok, sıfır vektör maliyeti
 - İstemci: `editio` CLI (Node ≥18, bağımlılık yok) + `SKILL.md`
@@ -43,13 +43,12 @@ editio stats
 ```
 
 Paylaşım sırası: `npm publish` (veya repoyu public yap / tarball dağıt) → kullanıcı
-`npm i -g ...` → `editio setup` → `editio stats`. Okuma uçları anahtarsızdır;
-`EDITIO_API_KEY` secret'ı set edilirse kullanıcı `editio config set-key <key>` yapar.
+`npm i -g ...` → `editio setup` → `editio stats`. Okuma uçları anahtarsızdır.
 
 Kullanım:
 
 ```bash
-editio library "next.js" "proxy middleware"      # -> /vercel/next.js
+editio library "next.js"                          # -> /vercel/next.js
 editio docs /vercel/next.js "proxy middleware" --version 16 --lang ts
 editio docs python "asyncio.create_task"         # kısa id de çalışır
 editio versions /vercel/next.js
@@ -130,11 +129,31 @@ node ingest/src/run.mjs --all --max-files 250 --concurrency 4
 
 # Yeni kütüphaneleri D1 okuma kotasını yakmadan ekle (salt INSERT, DELETE/SELECT yok)
 node ingest/src/run.mjs --append --only tailwind,shadcn,swiftui --max-files 300
+
+# Hangi kataloğun geride olduğunu gör (registry sürümü / HEAD sha karşılaştırması)
+node ingest/src/check-stale.mjs [--only next.js,react]
 ```
 
+### Günlük tazeleme
+
+GitHub Actions workflow'u `.github/workflows/ingest.yml` her gün 03:23 UTC'de
+(`refresh-index`) `check-stale.mjs` ile geride kalanları bulur ve yalnızca
+onları yeniden ingest eder. Kurulum: repoda `EDITIO_ADMIN_TOKEN` secret'ı
+(`.env.ingest` ile aynı değer); isteğe bağlı `INGEST_LIMIT` repo variable'ı
+günlük kütüphane sayısını sınırlar (varsayılan 40). Kalanlar ertesi gün işlenir.
+
+Etiketleme kuralı: sürüm tag'i doküman reposunun kendisinde varsa içerik o
+tag'den çekilir ve registry sürümüyle etiketlenir; yoksa içerik doküman
+`HEAD`'inden alınır ve `snapshot-<commit>` olarak etiketlenir; DocC
+`snapshot-<tarih>`. Her `/v1/docs` yanıtı `indexed_at` + `source_commit`
+taşır; CLI 14 günden eski snapshot'ta uyarır.
+
+Yeniden publish kuralı: sıfır chunk üreten bir ref publish edilmez; önceki
+indeks korunur ve run fail olur.
+
 - `docs-sources.json` → 118 kayıt: `repo`, `docsPath`, `include` glob, lisans, `versionSource`.
-- `versionSource`: npm, pypi, crates, nuget, maven, packagist, rubygems, pub, github-tags, static.
-- Parse: Markdown/MDX, reStructuredText, AsciiDoc, DocBook (XML/SGML), Texinfo, POD, RDoc, **HTML (TypeDoc/three.js)**, **Jupyter `.ipynb`**, **Apple DocC JSON**.
+- `versionSource`: npm, pypi, crates, nuget, maven, packagist, rubygems, github-tags, static.
+- Parse: Markdown/MDX, reStructuredText, AsciiDoc, DocBook (XML/SGML), Texinfo, POD, RDoc, NASM (`.src`), **HTML (TypeDoc/three.js)**, **Apple DocC JSON**.
 - Chunk = başlık bölümü; **kod bloğu asla bölünmez**; `heading_path` breadcrumb olarak indekste.
 - Aynı sayfada yinelenen başlıklar (`Example`, `Usage`) `#example-2` gibi benzersiz anchor alır; böylece `ON CONFLICT DO NOTHING` bölüm kaybetmez.
 - Yeniden ingest idempotent: `(library, version)` chunk'ları silinip yeniden yazılır.
@@ -235,9 +254,11 @@ ikinci D1 kotası gereksizdi. Cron 00:07 UTC'de production D1 üzerinde bakımı
 ## Sürüm politikası
 
 1. `exact` → 2. `minor` (`5.9.x`) → 3. `major` (`5.x`) → 4. `latest`.
-2. Doküman gövdesi çoğu projede tek (latest) sürümden gelir; hangi sürümden
-   geldiği `versions.version` ve her section'da `indexed version` olarak görünür.
+2. Kütüphane başına tek indeksli sürüm tutulur. Sürüm etiketi yalnızca doküman
+   tag'i içerikle eşleşiyorsa registry sürümüdür; aksi hâlde içerik HEAD'den
+   gelir ve `snapshot-<commit>` etiketi taşır (bkz. "Günlük tazeleme").
 3. API `available_versions` döndürür; istemci farkı kullanıcıya bildirir.
+   Her yanıt `indexed_at` + `source_commit` taşır; CLI stale uyarısı üretir.
 
 ## Kaynak lisansları
 
@@ -275,18 +296,17 @@ printf '%s' "$ADMIN_TOKEN" | wr-editio secret put ADMIN_TOKEN
   <https://editio.dots.net.tr>. Özel alan adı CNAME'i `dots.net.tr` zone'unda
   (o zone Mivo hesabında kalıyor), sertifika projede `active`.
 - Taşıma geçmişi: API ilk kez `wr-context7` hesabında `docs7-api` adıyla
-  yayınlanmıştı; 2026-11-27'de `wr-editio` hesabına taşındı. Eski worker + D1
-  silinmedi, salt-okunur yedek olarak duruyor
-  (<https://editio-api.dotsyazilim1.workers.dev>); hiçbir istemci oraya bakmıyor.
-- Secret: `ADMIN_TOKEN` (yalnızca ingest için). Public okuma anahtarsız.
-- Opsiyonel: `EDITIO_API_KEY` secret'ı set edilirse tüm okuma uçları Bearer ister.
-  Daha önce `DOCS_API_KEY` set edildiyse yeni adla yeniden set edilmeli.
+  yayınlanmıştı; 2026-11-27'de `wr-editio` hesabına taşındı. Eski worker
+  (<https://editio-api.dotsyazilim1.workers.dev>) hâlâ yayında eski snapshot'ı
+  sunuyor; hiçbir istemci oraya bakmıyor. Eski hesapta silinmeli
+  (`wr-context7 delete <worker-name>`, ad eski hesap worker listesinde) —
+  eski D1 yedeği durabilir.
+- Secret: `ADMIN_TOKEN` (yalnızca ingest için). Public okuma anahtarsız, API key yok.
 - D1 ücretsiz planı **günlük 5M satır okuma + 100K satır yazma** kotasına sahiptir.
   İndeks `editio` hesabına **tam olarak taşındı** (109/109 kütüphane, 581 alias,
   131.003 chunk; `chunks` + `chunks_fts` sayıları, toplam içerik baytı ve
   `versions.chunk_count` toplamı eski D1 ile birebir aynı). Yeni kütüphane
-  eklerken bu kotayı gözet; taşıma için kullanılan
-  `scripts/migrate-editio.sh` durum sorgusu (`--check`) hâlâ kullanılabilir.
+  eklerken bu kotayı gözet.
   Kota dolduğunda okuma uçları `D1_ERROR` döner; 00:00 UTC'de sıfırlanır.
 - Kota sıfırlandıktan sonra bir kez çalıştır:
   `npx wrangler d1 execute DB -c worker/wrangler.toml --remote --file=scripts/d1-maintenance.sql`
@@ -306,15 +326,15 @@ printf '%s' "$ADMIN_TOKEN" | wr-editio secret put ADMIN_TOKEN
 ```
 schema.sql              D1 şeması + FTS5 + trigger'lar
 docs-sources.json       118 kaynak kataloğu
+.github/workflows/ingest.yml  günlük changed-only tazeleme (secret gerekli)
 worker/src/index.ts     API (routing, FTS, rerank, normalization, sürüm çözümleme, cache, append ingest, cron bakımı)
-ingest/src/             versions · source (sparse clone) · docc · parse · push · run · merge-catalog · eval
+ingest/src/             versions · source (sparse clone + ref çözümü) · docc · parse · push · run · check-stale · merge-catalog · eval
 cli/bin/editio.mjs       CLI (zero-dep)
 cli/skills/editio/       agent skill şablonu
 scripts/probe.mjs       katı sıralama ölçümü
 scripts/check-format.mjs biçim/lint kontrolü
 scripts/agent-test.mjs  uçtan uca ajan testi
 scripts/verify-new-libraries.mjs  54 yeni kaynağın canlı doğrulaması
-scripts/migrate-editio.sh         eski D1 → editio D1 chunk taşıma (kota dostu, `--check` durum)
 scripts/d1-maintenance.sql        kota sonrası D1 bakımı (cron aynısını çalıştırır)
 ```
 
@@ -339,7 +359,6 @@ scripts/d1-maintenance.sql        kota sonrası D1 bakımı (cron aynısını ç
 - **Eval seti eski 21 sorguyu kapsıyor**: yeni 52 kaynak için `probe.mjs` /
   `eval.mjs` sorguları henüz genişletilmedi; sıralama regresyonu için ilgili
   kütüphanelerden örnek API soruları eklenmeli.
-- Katalog 118 kütüphane; bunlardan **109'u indekste**. Rust/Go'nun 9 kaydı
-  (Tokio, Axum, Actix Web, Serde, SQLx, Gin, Fiber, Echo, GORM)
-  katalogda var ama bu turda ingest edilmedi. Katalogda olmayan popüler
-  kütüphaneler `docs-sources.json`'a eklenip yeniden ingest edilmedikçe bulunmaz.
+- Katalog 118 kütüphane; tamamı indekste (2026-12-10 tazeleme turu).
+  Katalogda olmayan popüler kütüphaneler `docs-sources.json`'a eklenip
+  yeniden ingest edilmedikçe bulunmaz.
