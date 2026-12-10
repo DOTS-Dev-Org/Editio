@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """editio API fetch with the CLI's on-disk cache (~/.editio/cache, 24h).
 
-Cache file name/format intentionally mirror cli/bin/editio.mjs so the CLI
-and this script share entries. Usage:
+Cache file name/format intentionally mirror the legacy CLI cache so
+pre-existing ~/.editio/cache entries remain usable. Usage:
   editio_fetch.py /v1/search libraryName=next.js
   editio_fetch.py /v1/docs libraryId=/vercel/next.js query='proxy middleware' limit=5
 ponytail: stdlib only, no pruning/locking (same as the CLI cache).

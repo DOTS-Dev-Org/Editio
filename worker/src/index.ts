@@ -241,14 +241,19 @@ const QUESTION_QUERY = /^(how|why|what|when|where|which|can|should|do|does|is|ar
 const JUNK_PAGE = /(^|\/)(security|polic(y|ies)|contribut\w*|licen[cs]e|code[-_]of[-_]conduct|authors|news)(\/|\.|$)/i;
 const TRIVIAL_TITLE = /^(overview|introduction|index|contents?|summary|part \d+|untitled)$/i;
 
-/** Signature line for `ident` — the shape an API reference section opens with. */
-function hasSignature(content: string, ident: string): boolean {
+/** Offset of the signature line for `ident`, or -1 — the shape an API reference section opens with. */
+function signatureAt(content: string, ident: string): number {
   const name = escapeRe(ident);
   const re = new RegExp(
     `(?:^|\\n)\\s*(?:\\.\\.\\s*\\w+::\\s*|(?:async\\s+)?(?:def|function|class|const|let|var|type|interface|fn|func|pub\\s+fn)\\s+|export\\s+(?:default\\s+)?(?:function|class|const)\\s+)?\\$?${name}\\s*[(<]`,
     "i",
   );
-  return re.test(content);
+  const m = re.exec(content);
+  return m ? m.index : -1;
+}
+
+function hasSignature(content: string, ident: string): boolean {
+  return signatureAt(content, ident) >= 0;
 }
 
 /**
@@ -646,16 +651,20 @@ async function runSearch(
         if (body.includes(id)) identSeen = true;
       }
       for (const a of anchors) {
-        if (hasSignature(String(r.content ?? ""), a)) {
+        const at = signatureAt(String(r.content ?? ""), a);
+        if (at >= 0) {
           signature = true;
           score *= 1.45;
+          // A definition at the very open of the section is its primary topic;
+          // the same signature buried later is a mention in passing.
+          if (at < 240) score *= 1.2;
           break;
         }
       }
 
       // deep dives ("How X works", "X vs Y", "I'm getting an error") are second
       // reads; the reference/definition section is what a coding agent needs.
-      if (!queryIsQuestion && identTerms.length && QUESTION_TITLE.test(nt)) score *= 0.55;
+      if (!queryIsQuestion && QUESTION_TITLE.test(nt)) score *= 0.55;
       if (/\bvs\.?\b|versus|different from|compared? to/.test(nt)) score *= 0.75;
 
       // prefer the documented entry point over deeply nested asides
@@ -677,8 +686,21 @@ async function runSearch(
       const leaf = (page.split("/").pop() ?? "").replace(/[^a-z0-9$]/g, "");
       const pageIsApi = !lowValuePage && anchors.some((a) => leaf === a.replace(/[^a-z0-9$]/g, ""));
       if (pageIsApi) score *= 2.2;
-      const exactTitle = !lowValuePage && (anchors.some((a) => nt === a) || pageIsApi);
-      return { ...r, coverage, score, exactTitle, signature };
+      // Exact = THIS section is the named API (its own title names the anchor),
+      // not merely a section on that API's page: page-wide exactness promoted
+      // every section of e.g. Next.js .../proxy to one tied score and left
+      // top-1 to retrieval order ("Producing a response"). Title-led match
+      // counts for any anchor; mere containment only for identifier anchors.
+      // The page-level boost above still applies to all sections on the page.
+      const exactTitle =
+        !lowValuePage &&
+        anchors.some(
+          (a) =>
+            nt === a ||
+            nt.startsWith(a) ||
+            (identTerms.includes(a) && new RegExp(`(?<![a-z0-9$])${escapeRe(a)}(?![a-z0-9$])`).test(nt)),
+        );
+      return { ...r, coverage, score, pre: score, pageApi: pageIsApi, exactTitle, signature };
     })
     .filter((r) => r.score > 0)
     .sort((a, b) => b.score - a.score);
@@ -687,29 +709,42 @@ async function runSearch(
   let promoted = false;
   for (const r of rows) {
     if (r.exactTitle) {
-      const target = best * 1.2 + (r.signature ? best * 0.08 : 0);
+      // No signature sub-tier: the signature boost is already in `pre`, and a
+      // flat tier let any incidental exact+signature section outrank the
+      // definition section.
+      const target = best * 1.2;
       if (r.score < target) {
         r.score = target;
         promoted = true;
       }
     }
   }
-  if (promoted) rows.sort((a, b) => b.score - a.score);
+  if (promoted)
+    rows.sort(
+      (a, b) =>
+        b.score - a.score ||
+        Number(b.pageApi ?? false) - Number(a.pageApi ?? false) ||
+        b.pre - a.pre ||
+        b.coverage - a.coverage,
+    );
 
   if (args.lang) {
     const want = args.lang.toLowerCase();
     rows = rows.sort(
       (a, b) =>
         ((b.lang ?? "").toLowerCase() === want ? 1 : 0) - ((a.lang ?? "").toLowerCase() === want ? 1 : 0) ||
-        b.score - a.score,
+        b.score - a.score ||
+        b.pre - a.pre,
     );
   }
 
   const top = rows.slice(0, args.limit);
   let quality: "strong" | "weak" | "none";
   if (!top.length) quality = "none";
-  else if (identTerms.length) quality = identSeen ? "strong" : "weak";
-  else quality = (top[0]?.coverage ?? 0) >= 0.6 ? "strong" : "weak";
+  else if (identTerms.length) quality = identSeen || top[0].exactTitle ? "strong" : "weak";
+  // An exact-title top hit is strong even when a second context word never
+  // appears in it ("proxy middleware" -> "Proxy function").
+  else quality = (top[0]?.coverage ?? 0) >= 0.6 || top[0].exactTitle ? "strong" : "weak";
 
   return { sections: top, quality };
 }

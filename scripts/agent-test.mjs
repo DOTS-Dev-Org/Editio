@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
  * agent-test.mjs — end-to-end: a real LLM agent, given ONLY the editio skill,
- * answers version-sensitive library questions by calling the editio CLI.
+ * answers version-sensitive library questions by calling the skill scripts
+ * (CDN packs + local search; the CLI no longer queries data).
  *
  *   OPENCODE_API_KEY=... node scripts/agent-test.mjs [--model deepseek-v4.1-flash]
  *
  * Verifies (a) the agent actually reaches for editio, (b) the answers match the
- * current indexed API, (c) it refuses to invent when the index has no answer.
+ * current indexed content, (c) it refuses to invent when the index has no answer.
  */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { execFile } from "node:child_process";
@@ -15,7 +16,8 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
-const CLI = join(ROOT, "cli", "bin", "editio.mjs");
+const SKILL_DIR = join(ROOT, "cli", "skills", "editio");
+const SEARCH_PY = join(SKILL_DIR, "scripts", "editio_search.py");
 
 const argv = process.argv.slice(2);
 const argOf = (n, d) => {
@@ -25,6 +27,7 @@ const argOf = (n, d) => {
 
 const BASE = argOf("base", "https://opencode.ai/inference/go/v1");
 const MODEL = argOf("model", "deepseek-v4.1-flash");
+const EFFORT = argOf("effort", ""); // e.g. --effort medium -> reasoning_effort
 const KEY = process.env.OPENCODE_API_KEY || "";
 const MAX_TURNS = Number(argOf("turns", 5));
 const VERBOSE = argv.includes("--verbose");
@@ -36,10 +39,9 @@ if (!KEY) {
   process.exit(2);
 }
 
-const SYSTEM = readFileSync(join(ROOT, "cli", "skills", "editio", "SKILL.md"), "utf8").replaceAll(
-  "{{API_BASE}}",
-  "https://editio-api.editio.workers.dev",
-);
+const SYSTEM = readFileSync(join(ROOT, "cli", "skills", "editio", "SKILL.md"), "utf8")
+  .replaceAll("{{API_BASE}}", "https://editio-api.editio.workers.dev")
+  .replaceAll("<skill-dir>", `"${SKILL_DIR}"`);
 
 /* Cases: `must` = substrings the answer must contain (current API shape).
  * `mustNot` = things that would indicate stale/hallucinated API. */
@@ -91,11 +93,11 @@ const TOOLS = [
     function: {
       name: "bash",
       description:
-        "Run an editio CLI command. This is the ONLY documentation source allowed. " +
-        "Example: editio library \"next.js\" \"proxy middleware\"",
+        "Run the editio skill search script. This is the ONLY documentation source allowed. " +
+        `Example: python3 "${SEARCH_PY}" docs "/vercel/next.js" "proxy middleware"`,
       parameters: {
         type: "object",
-        properties: { command: { type: "string", description: "An editio command, e.g. editio docs /vercel/next.js \"proxy\"" } },
+        properties: { command: { type: "string", description: "A skill script command, e.g. python3 <skill-dir>/scripts/editio_search.py resolve \"next.js\"" } },
         required: ["command"],
       },
     },
@@ -103,14 +105,16 @@ const TOOLS = [
 ];
 
 function runCli(command) {
-  // hard allowlist: only the editio CLI, no shell metacharacters
-  if (!/^editio\s+[a-z]+(\s|$)/.test(command) || /[;&|`$><]/.test(command)) {
-    return Promise.resolve({ error: "Only `editio <command> ...` is allowed." });
+  // hard allowlist: only the skill search script, no shell metacharacters
+  // ponytail: quoted paths may contain spaces (e.g. "DOTS Dev/editio"), so allow a quoted script path token.
+  if (!/^python3\s+(?:"[^"]*editio_search\.py"|'[^']*editio_search\.py'|\S*editio_search\.py)\s+(resolve|docs|versions)(\s|$)/.test(command) || /[;&|`$><\n]/.test(command)) {
+    return Promise.resolve({ error: "Only `python3 .../editio_search.py resolve|docs|versions ...` is allowed." });
   }
-  const rest = command.replace(/^editio\s+/, "");
-  const parts = rest.match(/"[^"]*"|'[^']*'|\S+/g)?.map((s) => s.replace(/^["']|["']$/g, "")) ?? [];
+  const parts = command.match(/"[^"]*"|'[^']*'|\S+/g)?.map((s) => s.replace(/^["']|["']$/g, "")) ?? [];
+  const idx = parts.findIndex((p) => p.endsWith("editio_search.py"));
+  if (idx < 0) return Promise.resolve({ error: "editio_search.py path not found in command." });
   return new Promise((resolve) => {
-    execFile(process.execPath, [CLI, ...parts], { timeout: 45000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile("python3", [...parts.slice(idx)], { timeout: 180000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
       resolve({ output: (stdout || "").slice(0, 24000) || (stderr || String(err?.message ?? "")).slice(0, 4000) });
     });
   });
@@ -129,7 +133,7 @@ async function chat(messages, tools) {
         "x-opencode-session": SESSION,
         "user-agent": "editio-agent-test/1.0",
       },
-      body: JSON.stringify({ model: MODEL, messages, tools, tool_choice: "auto", temperature: 0 }),
+      body: JSON.stringify({ model: MODEL, messages, tools, tool_choice: "auto", temperature: 0, ...(EFFORT ? { reasoning_effort: EFFORT } : {}) }),
     });
     const text = await res.text();
     if (res.ok) return JSON.parse(text).choices?.[0]?.message ?? {};
@@ -187,7 +191,7 @@ let passed = 0;
 const results = [];
 const cases = ONLY ? CASES.filter((c) => c.id.includes(ONLY)) : CASES;
 
-console.log(`agent: ${MODEL}  tools: editio CLI only  cases: ${cases.length}\n`);
+console.log(`agent: ${MODEL}${EFFORT ? `  effort: ${EFFORT}` : ""}  tools: skill scripts only  cases: ${cases.length}\n`);
 
 for (const c of cases) {
   let r;
@@ -224,7 +228,7 @@ const outDir = join(ROOT, ".tmp");
 mkdirSync(outDir, { recursive: true });
 writeFileSync(
   join(outDir, "agent-test.json"),
-  JSON.stringify({ model: MODEL, base: BASE, at: new Date().toISOString(), passed, total: cases.length, results }, null, 2),
+  JSON.stringify({ model: MODEL, effort: EFFORT || null, base: BASE, at: new Date().toISOString(), passed, total: cases.length, results }, null, 2),
 );
 console.log(`transcript: .tmp/agent-test.json`);
 if (passed < cases.length) process.exitCode = 1;

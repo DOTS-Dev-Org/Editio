@@ -13,7 +13,7 @@ Adı Latince *editio* (basım/edisyon): her yanıt hangi edisyondan geldiğini t
 - İndeks: **118 kütüphane · ~130K section · ~129 MB** — tamamı `editio` hesabındaki D1'de. Canlı durum: `/v1/stats`. Günlük tazeleme: GitHub Actions `refresh-index` (bkz. "Günlük tazeleme").
 - Assembly: resmî **NASM** manual kaynağı (`netwide-assembler/nasm`, BSD-2-Clause)
 - Backend: Workers + D1 (SQLite **FTS5**, harici içerik tablosu) + **Workers Cache** (tiered, global) — AI Search yok, sıfır vektör maliyeti
-- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (Dotsyazilim/Mivo hesabı, `dots.net.tr` zone'u). Statik `catalog.json`/`stats.json` + kütüphane başına immutable paketler (`packs/*.json.gz`, 118 paket ~39 MB). Cache Rules: katalog 1 saat, paketler 1 yıl. Skill (`editio_search.py`) aramayı istemcide yapar; Worker/D1 yalnızca fallback'te çalışır. Yenileme: `scripts/build-cdn.mjs` + `scripts/upload-cdn.sh`
+- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (Dotsyazilim/Mivo hesabı, `dots.net.tr` zone'u). Statik `catalog.json`/`stats.json` + kütüphane başına immutable paketler (`packs/*.json.gz`, 118 paket ~39 MB). Cache Rules: katalog 1 saat, paketler 1 yıl; istemci katalog cache'i de 1 saat (günlük yeniden build ile uyumlu). Skill (`editio_search.py`) aramayı istemcide yapar; Worker/D1 varsayılan yolda çalışmaz — API fallback'i yalnızca `EDITIO_API_FALLBACK=1` opt-in'iyle açılır (Worker isteği cache-hit'te bile ücretli). Yenileme: günlük workflow'da otomatik (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), manuel de aynı komutlarla
 - İstemci: `SKILL.md` + `scripts/editio_search.py` / `editio_fetch.py` (CDN paketleri, lokal arama); `editio` CLI yalnızca kurulum (`setup`/`config`) içindir, veri sorgusu yapmaz
 - Kalite: 21 soruluk eval → **top-1 %100, top-5 %100**
 
@@ -143,6 +143,18 @@ onları yeniden ingest eder. Kurulum: repoda `EDITIO_ADMIN_TOKEN` secret'ı
 (`.env.ingest` ile aynı değer); isteğe bağlı `INGEST_LIMIT` repo variable'ı
 günlük kütüphane sayısını sınırlar (varsayılan 40). Kalanlar ertesi gün işlenir.
 
+Ingest'in hemen ardından workflow CDN'i de tazeler: `build-cdn.mjs
+--seed-from-cdn` canlı paketleri indirip yalnızca sürümü değişen
+kütüphaneleri D1'den yeniden export eder, `upload-cdn.sh` paketleri +
+kataloğu (son) R2'ye yükler. Böylece CDN, D1'in gerisinde kalmaz; adım,
+o gün stale çıkmasa da çalışır (önceki günkü başarısız publish kendini
+iyileştirir). Gerekli ek secret'lar (yerel multi-account bootstrap'taki
+değerlerle aynı isimler): `EDITIO_CF_API_TOKEN` / `EDITIO_CF_ACCOUNT_ID`
+(editio hesabı, D1 okuma) ve `MIVO_CF_API_TOKEN` / `MIVO_CF_ACCOUNT_ID`
+(Mivo hesabı, R2 yazma). Secret'lar yoksa CDN adımları `::warning::` ile
+atlanır, ingest yine başarılı sayılır — CDN'in güncelliğini workflow
+logundan takip et.
+
 Etiketleme kuralı: sürüm tag'i doküman reposunun kendisinde varsa içerik o
 tag'den çekilir ve registry sürümüyle etiketlenir; yoksa içerik doküman
 `HEAD`'inden alınır ve `snapshot-<commit>` olarak etiketlenir; DocC
@@ -211,6 +223,7 @@ kontrol edildi. Stripe Node sürümü `pending` kaldıysa
 ```bash
 node ingest/src/eval.mjs       # 21 sorgu, top-K (gevşek: doğru sayfa üst sıralarda mı)
 node scripts/probe.mjs         # 15 sorgu, katı: API imza bölümü top-1'de mi
+python3 scripts/test-cdn-search.py  # aynı 15 sorgu lokal CDN aramasında: top-1 13/15, top-5 14/15 (Go korpus eksik, Django sıkı-başlık durumu API'de de aynı)
 node scripts/check-format.mjs  # 151 bölüm: fence dengesi, RST/MDX artığı
 node --no-warnings scripts/sql-check.mjs   # worker SQL'i yerel SQLite+FTS5'te doğrular
 OPENCODE_API_KEY=... node scripts/agent-test.mjs   # uçtan uca ajan testi
@@ -298,7 +311,7 @@ printf '%s' "$ADMIN_TOKEN" | wr-editio secret put ADMIN_TOKEN
   ```bash
   source /Volumes/HIKVISION/Projects/SKILLS/Cloudflare/cloudflare-multi-account.zsh
   export CLOUDFLARE_API_TOKEN=$EDITIO_CF_API_TOKEN CLOUDFLARE_ACCOUNT_ID=$EDITIO_CF_ACCOUNT_ID
-  node scripts/build-cdn.mjs && zsh scripts/upload-cdn.sh
+  node scripts/build-cdn.mjs && bash scripts/upload-cdn.sh   # upload scripti MIVO_CF_* env'ini eşler
   python3 scripts/test-cdn-search.py && python3 scripts/test-skill-fetch.py
   ```
 - Site: `editio_web` repo'su, Pages projesi `editio` (aynı hesap) →
@@ -371,3 +384,12 @@ scripts/d1-maintenance.sql        kota sonrası D1 bakımı (cron aynısını ç
 - Katalog 118 kütüphane; tamamı indekste (2026-12-10 tazeleme turu).
   Katalogda olmayan popüler kütüphaneler `docs-sources.json`'a eklenip
   yeniden ingest edilmedikçe bulunmaz.
+- **Lokal arama Worker rerank'inin portu** (`editio_search.py`, alan
+  ağırlıklı BM25F benzeri skor + aynı başlık/imza/sayfa sinyalleri):
+  `test-cdn-search.py` ile ölçülür, taban top-1 12/15. Kalan iki miss
+  API ile paylaşılır (Go stdlib referansı korpusta yok; Django
+  "QuerySet filter"da ``QuerySet`` API bölümü `filter()` bölümünün
+  önünde — sıkı başlık beklentisi API'de de tutmuyor). Sıralama
+  sinyallerini değiştirirken iki implementasyonu da güncelle
+  (`worker/src/index.ts` `runSearch` ↔ `editio_search.py` `run_search`)
+  ve her iki testi de koş.

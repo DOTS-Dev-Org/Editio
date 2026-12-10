@@ -1,0 +1,751 @@
+#!/usr/bin/env python3
+"""Local search over CDN library packs (https://editiocdn.dots.net.tr).
+
+The catalog and per-library packs are static files behind Cloudflare zone
+cache, so resolving/searching costs no Worker or D1 invocation. Packs are
+immutable (version in the filename) and cached under ~/.editio/cdn/ forever;
+the catalog is refreshed hourly (and immediately on a miss). There is NO
+automatic API fallback: a Worker request is billed even on a Workers Cache
+hit (see worker/wrangler.toml), so editio_fetch.py is only consulted when
+the user opts in with EDITIO_API_FALLBACK=1 (or "apiFallback": true in
+~/.editio/config.json); otherwise a CDN failure is a hard error.
+
+Usage:
+  editio_search.py resolve <library name>
+  editio_search.py docs <libraryId> <query> [--version X] [--lang Y] [--limit N]
+  editio_search.py versions <libraryId>
+Output shape mirrors the /v1/search, /v1/docs and /v1/versions JSON APIs.
+Scoring/normalization are ports of worker/src/index.ts (simplified: local
+IDF instead of FTS5 bm25). ponytail: keep in sync manually; upgrade path is a
+shared spec + golden fixtures if rankings drift.
+"""
+import gzip
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import editio_fetch as ef  # noqa: E402  (ssl_context, load_config, cache constants)
+
+CDN_DEFAULT = "https://editiocdn.dots.net.tr"
+CDN_DIR = Path.home() / ".editio" / "cdn"
+# Catalog TTL matches the CDN cache-control for catalog.json (max-age=3600)
+# and the daily CDN rebuild in .github/workflows/ingest.yml: a week-long TTL
+# hid daily index refreshes for days. Packs are versioned/immutable, so a
+# refreshed catalog can only point at new pack files, never at changed bytes
+# under an old name. A resolve/docs miss forces one immediate refresh (see
+# cmd_*), so newly added libraries are found even inside the TTL window.
+CATALOG_TTL_S = 3600
+MAX_SECTION_CHARS = 3200
+MAX_TOTAL_CHARS = 16000
+
+STOPWORDS = set(
+    "a an the is are was were be been to of in on at for with and or how do does did can could should would i you my we it its this that these those what when where which from by as not but if then than there their".split()
+)
+
+
+def cfg():
+    return ef.load_config()
+
+
+def cdn_base():
+    return (os.environ.get("EDITIO_CDN") or cfg().get("cdn") or CDN_DEFAULT).rstrip("/")
+
+
+def get_bytes(url):
+    req = urllib.request.Request(url, headers={"accept": "application/json", "user-agent": "editio-fetch/1.0"})
+    ctx = ef.ssl_context() if url.startswith("https") else None
+    with urllib.request.urlopen(req, timeout=30, context=ctx) as res:
+        return res.read()
+
+
+def fail(msg):
+    print(f"error: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def api_fallback_allowed():
+    env = os.environ.get("EDITIO_API_FALLBACK")
+    if env is not None:
+        return env not in ("", "0")
+    return bool(cfg().get("apiFallback"))
+
+
+def api_fallback(path, params, reason="CDN unreachable"):
+    """Opt-in only: delegate to editio_fetch.py (UA/SSL/cache in one place).
+
+    Off by default because every Worker request is billed, cache hit or not.
+    A catalog miss is not a fallback case either: after one forced catalog
+    refresh the API (same D1) would only repeat the miss.
+    """
+    if not api_fallback_allowed():
+        fail(f"{reason}; library data is served from the CDN only — "
+             "API fallback is disabled (set EDITIO_API_FALLBACK=1 to opt in); "
+             "check https://editiocdn.dots.net.tr/catalog.json or EDITIO_CDN")
+    cmd = [sys.executable, str(Path(__file__).resolve().parent / "editio_fetch.py"), path]
+    cmd += [f"{k}={v}" for k, v in params.items() if v not in (None, "")]
+    p = subprocess.run(cmd, capture_output=True)
+    sys.stdout.buffer.write(p.stdout)
+    sys.stderr.buffer.write(p.stderr)
+    sys.exit(p.returncode)
+
+
+def load_catalog(force=False):
+    dest = CDN_DIR / "catalog.json"
+    stale = True
+    try:
+        stale = force or (time.time() - dest.stat().st_mtime) > CATALOG_TTL_S
+    except Exception:
+        stale = True
+    if stale:
+        try:
+            data = get_bytes(f"{cdn_base()}/catalog.json")
+            CDN_DIR.mkdir(parents=True, exist_ok=True)
+            tmp = dest.with_name(f"catalog.json.{os.getpid()}.tmp")
+            tmp.write_bytes(data)
+            tmp.replace(dest)
+        except Exception:
+            if not dest.exists():
+                raise
+    return json.loads(dest.read_text(encoding="utf-8"))
+
+
+def load_pack(lib):
+    dest = CDN_DIR / "packs" / Path(lib["pack"]).name
+    if not dest.exists():
+        data = get_bytes(f"{cdn_base()}/{lib['pack']}")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_name(f"{dest.name}.{os.getpid()}.tmp")
+        tmp.write_bytes(data)
+        tmp.replace(dest)
+    with gzip.open(dest, "rt", encoding="utf-8") as f:
+        return json.load(f)
+
+
+# --------------------------------------------------------------------- util
+
+def parse_version(v):
+    m = re.match(r"^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-+](.*))?$", str(v).strip())
+    if not m:
+        return None
+    return (int(m.group(1)), int(m.group(2) or 0), int(m.group(3) or 0), m.group(4) or "")
+
+
+def cmp_version(a, b):
+    pa, pb = parse_version(a), parse_version(b)
+    if not pa and not pb:
+        return (str(a) > str(b)) - (str(a) < str(b))
+    if not pa:
+        return -1
+    if not pb:
+        return 1
+    if pa[:3] != pb[:3]:
+        return -1 if pa[:3] < pb[:3] else 1
+    if pa[3] == pb[3]:
+        return 0
+    if not pa[3]:
+        return 1
+    if not pb[3]:
+        return -1
+    return -1 if pa[3] < pb[3] else 1
+
+
+def sorted_versions(lib):
+    vs = [v["version"] for v in lib.get("versions", [])]
+    return sorted(vs, key=_version_key, reverse=True)
+
+
+def _version_key(v):
+    import functools
+    return functools.cmp_to_key(cmp_version)(v)
+
+
+def resolve_candidates(catalog, needle):
+    n = needle.strip().lower()
+    if not n:
+        return []
+    out = []
+    for lib in catalog["libraries"]:
+        lid = lib["id"].lower()
+        bare = lid.lstrip("/")
+        name = lib["name"].lower()
+        aliases = [a.lower() for a in lib.get("aliases", [])]
+        score = 0
+        if bare == n or lid == n:
+            score = 100
+        elif n in aliases or name == n:
+            score = 96
+        elif name.startswith(n):
+            score = 78
+        elif bare.endswith("/" + n):
+            score = 74
+        elif bare.startswith(n + "/") or ("/" + n) in bare:
+            score = 66
+        elif n in name or any(n in a for a in aliases):
+            score = 52
+        if not score:
+            continue
+        score += min(20, lib.get("popularity") or 0)
+        out.append((score, lib))
+    out.sort(key=lambda t: (-t[0], len(t[1]["name"])))
+    return out
+
+
+def find_library(catalog, needle):
+    for lib in catalog["libraries"]:
+        if lib["id"] == needle:
+            return lib, None
+    cands = resolve_candidates(catalog, needle)
+    if cands and cands[0][0] >= 74:
+        return cands[0][1], needle
+    return None, needle
+
+
+# ------------------------------------------------------- query/score (port)
+
+def query_terms(q):
+    raw = []
+    for piece in re.split(r"[^\w$#.]+", q):
+        t = re.sub(r"^[._]+|[._]+$", "", piece)
+        if not t:
+            continue
+        sub = re.split(r"(?<=[a-z0-9])(?=[A-Z])", t)
+        ident = len(sub) > 1 or any(c in t for c in "_$#.")
+        raw.append((t.lower(), 3 if ident else 1, ident))
+        for s in sub:
+            raw.append((s.lower(), 1, False))
+    by = {}
+    for t, w, ident in raw:
+        if len(t) < 2 or len(t) > 40 or t in STOPWORDS:
+            continue
+        if t not in by or w > by[t][0]:
+            by[t] = (w, ident)
+    terms = [(t, w, ident) for t, (w, ident) in by.items()]
+    terms.sort(key=lambda x: -x[1])
+    return terms[:12]
+
+
+def clean_title(t):
+    s = str(t or "")
+    s = re.sub(r"\{\/\*[\s\S]*?\*\/\}", "", s)
+    s = re.sub(r"\{#[\w.-]+\}", "", s)
+    s = re.sub(r"</?[A-Za-z][^>]*>", "", s)
+    s = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def norm_title(t):
+    s = clean_title(t).lower()
+    s = re.sub(r"[`*_]", "", s)
+    s = re.sub(r"\s*\(.*$", "", s)
+    return s.strip()
+
+
+QUESTION_TITLE = re.compile(r"^(how|why|what|when|where|which|is|are|does|do|can|should|i'm|i am|my)\b", re.I)
+QUESTION_QUERY = re.compile(r"^(how|why|what|when|where|which|can|should|do|does|is|are)\b", re.I)
+JUNK_PAGE = re.compile(r"(^|/)(security|policies|policy|contribut\w*|licences?|code[-_]of[-_]conduct|authors|news)(/|\.|$)", re.I)
+TRIVIAL_TITLE = re.compile(r"^(overview|introduction|index|contents?|summary|part \d+|untitled)$", re.I)
+LOW_VALUE = re.compile(r"version history|changelog|release notes|breaking change|upgrade guide", re.I)
+
+
+def signature_at(content, ident):
+    """Offset of the signature line for `ident`, or -1 (see worker hasSignature)."""
+    name = re.escape(ident)
+    pat = (
+        r"(?:^|\n)\s*(?:\.\.\s*\w+::\s*|(?:async\s+)?(?:def|function|class|const|let|var|type|interface|fn|func|pub\s+fn)\s+|"
+        r"export\s+(?:default\s+)?(?:function|class|const)\s+)?\$?" + name + r"\s*[(<]"
+    )
+    m = re.search(pat, content, re.I)
+    return m.start() if m else -1
+
+
+def has_signature(content, ident):
+    return signature_at(content, ident) >= 0
+
+
+# ------------------------------------------------- content normalization port
+
+SIG_DIRECTIVE = {"async function", "function", "method", "class", "classmethod", "staticmethod",
+                 "attribute", "data", "exception", "decorator", "property", "type", "coroutine"}
+
+
+def take_indented(lines, start, base_indent):
+    i = start
+    while i < len(lines) and lines[i].strip() == "":
+        i += 1
+    if i >= len(lines):
+        return None
+    indent = len(lines[i]) - len(lines[i].lstrip())
+    if indent <= base_indent:
+        return None
+    body, end = [], i - 1
+    while i < len(lines):
+        line = lines[i]
+        if line.strip() == "":
+            body.append("")
+            i += 1
+            continue
+        ind = len(line) - len(line.lstrip())
+        if ind < indent:
+            break
+        body.append(line[indent:])
+        end = i
+        i += 1
+    while body and body[-1] == "":
+        body.pop()
+    return body, end
+
+
+def render_blocks(lines):
+    out, i = [], 0
+    while i < len(lines):
+        line = lines[i]
+        fence = re.match(r"\s*(```|~~~)", line)
+        if fence:
+            out.append(line)
+            closed = False
+            j = i + 1
+            while j < len(lines):
+                out.append(lines[j])
+                if re.match(r"\s*" + re.escape(fence.group(1)), lines[j]):
+                    closed = True
+                    break
+                j += 1
+            if not closed:
+                out.append(fence.group(1))
+            i = j + 1
+            continue
+        cb = re.match(r"^(\s*)\.\.\s+(?:code-block|sourcecode|literalinclude)::\s*([\w+#.-]*)\s*$", line)
+        if cb:
+            blk = take_indented(lines, i + 1, len(cb.group(1)))
+            if blk:
+                out.append("```" + (cb.group(2) or ""))
+                out.extend(blk[0])
+                out.append("```")
+                i = blk[1] + 1
+            else:
+                out.append(line)
+                i += 1
+            continue
+        dm = re.match(r"^(\s*)\.\.\s+([\w -]+)::\s*(.*)$", line)
+        if dm:
+            kind, arg = dm.group(2).strip().lower(), dm.group(3).strip()
+            if kind in SIG_DIRECTIVE:
+                out.append("```")
+                out.append(arg)
+                out.append("```")
+            elif re.match(r"^version(added|changed|removed)$", kind) or kind == "deprecated":
+                label = kind.replace("version", "")
+                label = label[:1].upper() + label[1:]
+                if arg:
+                    out.append(f"*{label}: {arg}*")
+            elif arg:
+                out.append(arg)
+            blk = take_indented(lines, i + 1, len(dm.group(1)))
+            if blk:
+                out.extend(render_blocks(blk[0]))
+                i = blk[1] + 1
+            else:
+                i += 1
+            continue
+        lit = re.match(r"^(\s*)(.*\S)::\s*$", line)
+        if lit and not re.match(r"^(\.\.|https?:)", lit.group(2).strip()):
+            intro = lit.group(2).rstrip()
+            out.append(intro if intro.endswith(":") else intro + ":")
+            blk = take_indented(lines, i + 1, len(lit.group(1)))
+            if blk:
+                out.extend(["", "```", *blk[0], "```"])
+                i = blk[1] + 1
+            else:
+                i += 1
+            continue
+        if re.match(r"^\s*[-=*_]{4,}\s*$", line):
+            i += 1
+            continue
+        if re.match(r"^\s*</?[A-Z][A-Za-z0-9]*(\s[^>]*)?>\s*$", line):
+            i += 1
+            continue
+        out.append(line)
+        i += 1
+    return out
+
+
+def normalize_content(text):
+    lines = str(text or "").replace("\r\n", "\n").split("\n")
+    s = "\n".join(render_blocks(lines))
+    s = re.sub(r":([a-z][\w.+-]*):`([^`]*)`", r"`\2`", s)
+    s = re.sub(r"\n{3,}", "\n\n", s)
+    return s.strip()
+
+
+def truncate_safe(text, max_chars):
+    if len(text) <= max_chars:
+        return text, False
+    if max_chars <= 0:
+        return "", True
+    cut = text[:max_chars]
+    nl = cut.rfind("\n")
+    if nl > max_chars * 0.5:
+        cut = cut[:nl]
+    open_fence = False
+    for line in cut.split("\n"):
+        if re.match(r"\s*(```|~~~)", line):
+            open_fence = not open_fence
+    if open_fence:
+        cut += "\n```"
+    return cut + "\n\n…", True
+
+
+# ------------------------------------------------------------------- search
+
+def run_search(sections, query, lang, limit):
+    qterms = query_terms(query)
+    if not qterms:
+        return [], "none"
+    prepared = []
+    for s in sections:
+        title = clean_title(s.get("title")).lower()
+        heading = str(s.get("heading_path") or "").lower()
+        head = f"{title} {heading}"
+        body = str(s.get("content") or "").lower()
+        page = str(s.get("page") or "").lower()
+        dl = (body.count(" ") + 1) + 3 * (head.count(" ") + 1) + 2 * (page.count(" ") + 1)
+        prepared.append({**s, "_head": head, "_title": title, "_heading": heading,
+                         "_body": body, "_page": page, "_dl": dl,
+                         "_nt": norm_title(s.get("title"))})
+    n = len(prepared)
+    avgdl = (sum(p["_dl"] for p in prepared) / n) if n else 1
+    idf = {}
+    for t, _w, _i in qterms:
+        df = sum(1 for p in prepared if t in p["_head"] or t in p["_body"] or t in p["_page"])
+        idf[t] = math.log(1 + (n - df + 0.5) / (df + 0.5))
+    anchors = ([t for t, w, ident in qterms if ident] or [t for t, w, ident in qterms])[:2]
+    anchor_pats = [re.compile(r"(?<![a-z0-9$])" + re.escape(a) + r"(?![a-z0-9$])") for a in anchors]
+    ident_terms = [t for t, w, ident in qterms if ident]
+    total_w = sum(w for _t, w, _i in qterms)
+    phrase = " ".join(t for t, _w, _i in qterms)
+    query_is_question = QUESTION_QUERY.search(query.strip()) is not None
+    ident_seen = False
+
+    rows = []
+    for r in prepared:
+        cov = 0.0
+        base = 0.0
+        for t, w, _ident in qterms:
+            head_tf = r["_head"].count(t)
+            body_tf = r["_body"].count(t)
+            page_tf = r["_page"].count(t)
+            if head_tf:
+                cov += w * 2
+            elif body_tf:
+                cov += w
+            # Field weights approximating FTS bm25(title 12, heading 5, body 1,
+            # page 2), damped because one shared saturation curve would pin
+            # every title hit at the cap.
+            tf = body_tf + 6 * r["_title"].count(t) + 3 * r["_heading"].count(t) + 2 * page_tf
+            if tf:
+                k1, b = 1.2, 0.75
+                base += idf[t] * (tf * (k1 + 1)) / (tf + k1 * (1 - b + b * r["_dl"] / avgdl))
+        coverage = cov / (total_w * 2) if total_w else 0
+        score = base * (0.25 + 1.75 * coverage) if base else 0.0
+        if len(qterms) > 1 and phrase in r["_body"]:
+            score += base * 0.5
+        if any(t in r["_page"] for t, _w, _i in qterms):
+            score *= 1.35
+        nt = r["_nt"]
+        title_hit = False
+        for ident in ident_terms:
+            if nt == ident:
+                score *= 4.0
+                title_hit = True
+            elif nt.startswith(ident):
+                score *= 2.6
+                title_hit = True
+            elif ident in nt:
+                score *= 1.7
+                title_hit = True
+        if not title_hit:
+            for ident in ident_terms:
+                if ident in r["_head"]:
+                    score *= 1.35
+                    title_hit = True
+                    break
+        if not title_hit:
+            plain = 1.6 if len(qterms) <= 2 else 1.3 if len(qterms) == 3 else 1.1
+            for t, _w, _i in qterms:
+                if nt == t or nt.startswith(t):
+                    score *= plain
+                    title_hit = True
+                    break
+        signature = False
+        raw_content = str(r.get("content") or "")
+        for ident in ident_terms:
+            if ident in r["_body"]:
+                ident_seen = True
+        for a in anchors:
+            at = signature_at(raw_content, a)
+            if at >= 0:
+                signature = True
+                score *= 1.45
+                # A definition at the very open of the section is its primary
+                # topic ("Creating tasks" opens with `.. function:: create_task`);
+                # the same signature buried later is a mention in passing
+                # ("Task groups" defines TaskGroup first, create_task after).
+                if at < 240:
+                    score *= 1.2
+                break
+        if not query_is_question and QUESTION_TITLE.search(nt):
+            score *= 0.55
+        if re.search(r"\bvs\.?\b|versus|different from|compared? to", nt):
+            score *= 0.75
+        depth = len(str(r.get("heading_path") or "").split("›"))
+        if depth >= 6:
+            score *= 0.82
+        elif depth >= 5:
+            score *= 0.9
+        if TRIVIAL_TITLE.match(nt) and not ident_terms:
+            score *= 0.8
+        if JUNK_PAGE.search(r["_page"]):
+            score *= 0.3
+        if re.search(r"upgrading|migration|whatsnew|release-notes|changelog|go1\.\d+", r["_page"]):
+            score *= 0.4
+        if LOW_VALUE.search(clean_title(r.get("title"))):
+            score *= 0.3
+        if r.get("kind") == "code":
+            score *= 1.05
+        low_page = JUNK_PAGE.search(r["_page"]) or re.search(
+            r"upgrading|migrat\w*|whatsnew|release-notes|changelog|go1\.\d+", r["_page"])
+        leaf = re.sub(r"[^a-z0-9$]", "", (r["_page"].split("/") or [""])[-1])
+        page_is_api = (not low_page) and any(leaf == re.sub(r"[^a-z0-9$]", "", a) for a in anchors)
+        if page_is_api:
+            score *= 2.2
+        # Exact = THIS section is the named API (its own title names the anchor),
+        # not merely a section on that API's page: page-wide exactness promoted
+        # every section of e.g. Next.js .../proxy to one tied score and left
+        # top-1 to pack order ("Producing a response"). The page-level boost
+        # above still applies to all sections on the page.
+        # Title-led match counts for any anchor; mere containment only for
+        # identifier anchors ("Reading ... in a nested `generateStaticParams`"),
+        # so generic words cannot make "File-based Metadata" exact for "file".
+        exact_title = (not low_page) and any(
+            nt == a or nt.startswith(a) or (a in ident_terms and p.search(nt))
+            for a, p in zip(anchors, anchor_pats))
+        rows.append({**r, "coverage": coverage, "score": score, "pre": score,
+                     "pageApi": page_is_api,
+                     "exactTitle": exact_title, "signature": signature})
+
+    rows = [r for r in rows if r["score"] > 0]
+    rows.sort(key=lambda r: (-r["score"], -r["coverage"]))
+    best = rows[0]["score"] if rows else 0
+    promoted = False
+    for r in rows:
+        if r["exactTitle"]:
+            # No signature sub-tier: the signature boost is already in `pre`,
+            # and a flat tier let any incidental exact+signature section
+            # (pre 8.8) outrank the definition section (pre 31).
+            target = best * 1.2
+            if r["score"] < target:
+                r["score"] = target
+                promoted = True
+    if promoted:
+        # Promotion sets exact sections to one target score; break the tie by
+        # page-level exactness, then pre-promotion score, not pack order.
+        rows.sort(key=lambda r: (-r["score"], -r["pageApi"], -r["pre"], -r["coverage"]))
+    if lang:
+        want = lang.lower()
+        rows.sort(key=lambda r: ((str(r.get("lang") or "").lower() == want), r["score"], r["pre"]), reverse=True)
+    top = rows[:limit]
+    if not top:
+        quality = "none"
+    elif ident_terms:
+        quality = "strong" if ident_seen or top[0]["exactTitle"] else "weak"
+    else:
+        # An exact-title top hit is strong even when a second context word
+        # ("proxy middleware" → "Proxy function") never appears in it.
+        quality = "strong" if top[0]["coverage"] >= 0.6 or top[0]["exactTitle"] else "weak"
+    return top, quality
+
+
+def print_json(obj):
+    print(json.dumps(obj, ensure_ascii=False, indent=2))
+
+
+# ------------------------------------------------------------------ commands
+
+def cmd_resolve(name):
+    try:
+        catalog = load_catalog()
+    except Exception:
+        api_fallback("/v1/search", {"libraryName": name}, reason="CDN catalog unreachable")
+    if not resolve_candidates(catalog, name):
+        # Cached catalog may predate a newly added library: refresh once.
+        try:
+            catalog = load_catalog(force=True)
+        except Exception:
+            pass
+    libs = []
+    for score, lib in resolve_candidates(catalog, name)[:8]:
+        libs.append({
+            "id": lib["id"], "name": lib["name"], "description": lib.get("description"),
+            "homepage": lib.get("homepage"), "license": lib.get("license"),
+            "latest_version": lib.get("latest_version"), "score": score,
+        })
+    print_json({"ok": True, "query": name, "libraries": libs})
+
+
+def cmd_versions(library_id):
+    try:
+        catalog = load_catalog()
+    except Exception:
+        api_fallback("/v1/versions", {"libraryId": library_id}, reason="CDN catalog unreachable")
+    lib, _ = find_library(catalog, library_id)
+    if not lib:
+        try:
+            catalog = load_catalog(force=True)
+            lib, _ = find_library(catalog, library_id)
+        except Exception:
+            pass
+    if not lib:
+        fail(f"unknown libraryId: {library_id}")
+    vers = sorted_versions(lib)
+    vmap = {v["version"]: v for v in lib.get("versions", [])}
+    print_json({
+        "ok": True,
+        "library": {"id": lib["id"], "name": lib["name"], "license": lib.get("license")},
+        "latest": vers[0] if vers else None,
+        "versions": [vmap[v] for v in vers],
+    })
+
+
+def cmd_docs(library_id, query, version, lang, limit):
+    try:
+        catalog = load_catalog()
+        lib, resolved_from = find_library(catalog, library_id)
+        if not lib:
+            # Cached catalog may predate a newly added library: refresh once
+            # before giving up (API fallback is opt-in, see api_fallback).
+            catalog = load_catalog(force=True)
+            lib, resolved_from = find_library(catalog, library_id)
+        if not lib:
+            api_fallback("/v1/docs", {"libraryId": library_id, "query": query, "version": version, "lang": lang, "limit": limit},
+                         reason=f"library not in CDN catalog: {library_id}")
+        pack = load_pack(lib)
+    except Exception:
+        api_fallback("/v1/docs", {"libraryId": library_id, "query": query, "version": version, "lang": lang, "limit": limit},
+                     reason="CDN unreachable")
+
+    served = pack["version"]
+    req = (version or "").strip().lstrip("v")
+    match = "latest"
+    if req:
+        if req == served or str(served).lstrip("v") == req:
+            match = "exact"
+        else:
+            pw, ps = parse_version(req), parse_version(served)
+            if pw and ps and pw[0] == ps[0] and pw[1] == ps[1]:
+                match = "minor"
+            elif pw and ps and pw[0] == ps[0]:
+                match = "major"
+
+    top, quality = run_search(pack["sections"], query, lang, limit)
+    budget = MAX_TOTAL_CHARS
+    out = []
+    for s in top:
+        full = normalize_content(s.get("content"))
+        cap = max(0, min(MAX_SECTION_CHARS, budget))
+        content, cut = truncate_safe(full, cap)
+        budget -= len(content)
+        out.append({
+            "title": clean_title(s.get("title")),
+            "path": s.get("page"),
+            "anchor": s.get("anchor"),
+            "heading_path": clean_title(s.get("heading_path")),
+            "version": s.get("version") or served,
+            "lang": s.get("lang"),
+            "kind": s.get("kind"),
+            "source_url": s.get("source_url"),
+            "content": content,
+            "truncated": cut,
+            "coverage": round(s["coverage"], 3),
+            "score": round(s["score"], 3),
+        })
+    # Packs omit per-section version; fill from the pack itself (worker sets served_chunk_version).
+    for sec in out:
+        sec["version"] = served
+    print_json({
+        "ok": True,
+        "library": {"id": lib["id"], "name": lib["name"], "homepage": lib.get("homepage"), "license": lib.get("license")},
+        **({"resolved_from": resolved_from} if resolved_from else {}),
+        "requested_version": version or None,
+        "served_version": served,
+        "indexed_at": pack.get("indexed_at"),
+        "source_commit": pack.get("source_commit"),
+        "match": match,
+        "available_versions": sorted_versions(lib)[:10],
+        "query": query,
+        "quality": quality,
+        "sections": out,
+        "source": "cdn-pack",
+    })
+
+
+def main(argv):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+    if len(argv) < 2:
+        print("usage: editio_search.py resolve|docs|versions ...", file=sys.stderr)
+        return 2
+    cmd = argv[1]
+    rest = argv[2:]
+    if cmd == "resolve":
+        if not rest:
+            fail("usage: editio_search.py resolve <library name>")
+        cmd_resolve(" ".join(rest))
+    elif cmd == "versions":
+        if not rest:
+            fail("usage: editio_search.py versions <libraryId>")
+        cmd_versions(rest[0])
+    elif cmd == "docs":
+        flags = {"version": None, "lang": None, "limit": 5}
+        pos = []
+        i = 0
+        while i < len(rest):
+            a = rest[i]
+            if a in ("--version", "--lang", "--limit") and i + 1 < len(rest):
+                flags[a[2:]] = rest[i + 1]
+                i += 2
+            elif a.startswith("--version="):
+                flags["version"] = a.split("=", 1)[1]
+                i += 1
+            elif a.startswith("--lang="):
+                flags["lang"] = a.split("=", 1)[1]
+                i += 1
+            elif a.startswith("--limit="):
+                flags["limit"] = a.split("=", 1)[1]
+                i += 1
+            else:
+                pos.append(a)
+                i += 1
+        if len(pos) < 2:
+            fail("usage: editio_search.py docs <libraryId> <query> [--version X] [--lang Y] [--limit N]")
+        try:
+            limit = min(10, max(1, int(flags["limit"]) or 5))
+        except Exception:
+            limit = 5
+        cmd_docs(pos[0], " ".join(pos[1:]), flags["version"] or None, flags["lang"] or None, limit)
+    else:
+        print(f"unknown command: {cmd}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

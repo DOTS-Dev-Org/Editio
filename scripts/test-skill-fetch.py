@@ -2,9 +2,10 @@
 """Local test for cli/skills/editio/scripts/editio_fetch.py + CLI cache sharing.
 
 Spins a mock API on 127.0.0.1, runs the fetch script twice (second run must
-be served from disk), checks CLI cache parity, expiry, EDITIO_NO_CACHE,
-error non-caching, and `editio setup` copying the script. No network needed
-beyond loopback. Usage: python3 scripts/test-skill-fetch.py
+be served from disk), checks the CLI data commands are removed (no API
+request), expiry, EDITIO_NO_CACHE, error non-caching, and `editio setup`
+copying the scripts. No network needed beyond loopback.
+Usage: python3 scripts/test-skill-fetch.py
 """
 import json
 import os
@@ -19,6 +20,7 @@ from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 FETCH = ROOT / "cli/skills/editio/scripts/editio_fetch.py"
+SEARCH = ROOT / "cli/skills/editio/scripts/editio_search.py"
 CLI = ROOT / "cli/bin/editio.mjs"
 COUNTS = {}
 LAST_UA = {}
@@ -71,6 +73,8 @@ def main():
     env = {**os.environ, "HOME": tmp, "EDITIO_API": api}
     env.pop("EDITIO_NO_CACHE", None)
     env.pop("EDITIO_API_KEY", None)
+    env.pop("EDITIO_API_FALLBACK", None)
+    env.pop("EDITIO_CDN", None)
     py = sys.executable
     checks = []
 
@@ -87,10 +91,11 @@ def main():
 
     node = shutil.which("node")
     if node:
-        rc, out3, err = run([node, str(CLI), "library", "next.js", "--json"], env)
-        check("CLI shares the same cache file", rc == 0 and COUNTS.get("/v1/search") == 1 and "/vercel/next.js" in out3, err)
+        rc, out3, err = run([node, str(CLI), "library", "next.js"], env)
+        check("CLI data commands removed, no API request made",
+              rc != 0 and COUNTS.get("/v1/search") == 1 and "removed" in (out3 + err), out3 + err)
     else:
-        print("SKIP  CLI parity (node not found)")
+        print("SKIP  CLI removal check (node not found)")
 
     rc, out, err = run([py, str(FETCH), "/v1/stats"], env)
     check("unicode body round-trips (Windows-safe stdout)", rc == 0 and "café ☕" in out, err)
@@ -110,14 +115,27 @@ def main():
     rc2, _, _ = run([py, str(FETCH), "/v1/versions", "libraryId=/nope"], env)
     check("errors are not cached", rc1 != 0 and rc2 != 0 and COUNTS.get("/v1/versions") == 2)
 
+    # CDN unreachable: default must NOT fall back to the (billed) API…
+    before = COUNTS.get("/v1/search", 0)
+    dead_cdn = {**env, "EDITIO_CDN": "http://127.0.0.1:9"}
+    rc, out, err = run([py, str(SEARCH), "resolve", "next.js"], dead_cdn)
+    check("CDN down + no opt-in: hard error, zero API requests",
+          rc != 0 and "fallback is disabled" in err and COUNTS.get("/v1/search", 0) == before, out + err)
+
+    # …but EDITIO_API_FALLBACK=1 opts back in.
+    rc, out, err = run([py, str(SEARCH), "resolve", "next.js"], {**dead_cdn, "EDITIO_API_FALLBACK": "1"})
+    check("EDITIO_API_FALLBACK=1 opts into the API fallback",
+          rc == 0 and "/vercel/next.js" in out, err)
+
     if node:
         rc, out, err = run([node, str(CLI), "setup", "--target", "claude"], env)
         skill = Path(tmp) / ".claude/skills/editio/SKILL.md"
         script = Path(tmp) / ".claude/skills/editio/scripts/editio_fetch.py"
-        ok = (rc == 0 and skill.exists() and script.exists()
+        search_script = Path(tmp) / ".claude/skills/editio/scripts/editio_search.py"
+        ok = (rc == 0 and skill.exists() and script.exists() and search_script.exists()
               and "PYTHON_BIN" in skill.read_text(encoding="utf-8")
-              and "editio_fetch.py" in skill.read_text(encoding="utf-8"))
-        check("setup installs SKILL.md + scripts/editio_fetch.py", ok, err)
+              and "editio_search.py" in skill.read_text(encoding="utf-8"))
+        check("setup installs SKILL.md + scripts/editio_fetch.py + scripts/editio_search.py", ok, err)
     else:
         print("SKIP  setup copy (node not found)")
 

@@ -7,6 +7,16 @@ name: refresh-index
 # Requires repo secret EDITIO_ADMIN_TOKEN (same value as .env.ingest locally).
 # Optional repo variable INGEST_LIMIT caps libraries per run (D1 free-tier
 # daily write quota); remaining stale libraries are picked up next day.
+#
+# After ingest, the CDN packs are rebuilt from D1 and re-uploaded to R2
+# (scripts/build-cdn.mjs --seed-from-cdn + scripts/upload-cdn.sh), so the
+# static CDN clients search never lags the D1 index. Seeding downloads the
+# currently published packs first, so only changed libraries are re-exported
+# from D1. This needs four more repo secrets (same names/values as the local
+# cloudflare-multi-account bootstrap):
+#   EDITIO_CF_API_TOKEN / EDITIO_CF_ACCOUNT_ID  (editio account: D1 read)
+#   MIVO_CF_API_TOKEN / MIVO_CF_ACCOUNT_ID      (Mivo account: R2 put)
+# Without them the CDN steps are skipped with a workflow warning.
 
 on:
   schedule:
@@ -59,3 +69,31 @@ jobs:
       - name: Re-ingest stale libraries
         if: steps.check.outputs.count != '0'
         run: node ingest/src/run.mjs --only "${{ steps.check.outputs.stale }}" --limit "$INGEST_LIMIT" --max-files 250 --concurrency 3
+
+      - id: cdnsecrets
+        env:
+          EDITIO_CF_API_TOKEN: ${{ secrets.EDITIO_CF_API_TOKEN }}
+          MIVO_CF_API_TOKEN: ${{ secrets.MIVO_CF_API_TOKEN }}
+        run: |
+          if [ -n "$EDITIO_CF_API_TOKEN" ] && [ -n "$MIVO_CF_API_TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::CDN rebuild skipped: EDITIO_CF_API_TOKEN / MIVO_CF_API_TOKEN secrets are not set — the CDN will lag D1 until they are added (Settings > Secrets > Actions)"
+          fi
+
+      # Runs even when nothing was stale (self-heals a previously failed CDN
+      # publish) and even if ingest partially failed (!cancelled()).
+      - name: Rebuild CDN packs from D1
+        if: ${{ !cancelled() && steps.cdnsecrets.outputs.present == 'true' }}
+        env:
+          EDITIO_CF_API_TOKEN: ${{ secrets.EDITIO_CF_API_TOKEN }}
+          EDITIO_CF_ACCOUNT_ID: ${{ secrets.EDITIO_CF_ACCOUNT_ID }}
+        run: node scripts/build-cdn.mjs --seed-from-cdn
+
+      - name: Upload CDN packs to R2
+        if: ${{ !cancelled() && steps.cdnsecrets.outputs.present == 'true' }}
+        env:
+          MIVO_CF_API_TOKEN: ${{ secrets.MIVO_CF_API_TOKEN }}
+          MIVO_CF_ACCOUNT_ID: ${{ secrets.MIVO_CF_ACCOUNT_ID }}
+        run: bash scripts/upload-cdn.sh
