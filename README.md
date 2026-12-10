@@ -1,17 +1,20 @@
 # editio
 
 Sürüm farkındalıklı doküman servisi: ajan çalıştırdığı sürümü söyler, editio o
-sürümün bölümlerini kaynağıyla döndürür — sessizce `latest` dönmez. Skill + CLI
-kullanıcıya, indeks ve arama arka planda (Cloudflare Worker + D1 FTS5).
+sürümün bölümlerini kaynağıyla döndürür — sessizce `latest` dönmez. Skill
+kullanıcıya (CLI yalnızca kurulum aracıdır), indeks ve arama arka planda
+(Cloudflare Worker + D1 FTS5, CDN paketleri üzerinden istemci araması).
 
 Adı Latince *editio* (basım/edisyon): her yanıt hangi edisyondan geldiğini taşır.
 
 - API: <https://editio-api.editio.workers.dev>
+- İletişim / destek: <supporteditio@dots.net.tr>
 - Kapsam: **118 kütüphane** kataloğu; Rust/Go, frontend (Tailwind, shadcn/ui, Radix, TanStack Router, Redux Toolkit, Motion, Three.js, R3F, Zod), AI/ML (LangChain, LangGraph, LlamaIndex, OpenAI/Anthropic/Google SDK, MCP, Ollama, vLLM, llama.cpp, Transformers, Diffusers, Docling, Unstructured, PyMuPDF), mobil/masaüstü (SwiftUI, SwiftData, Jetpack Compose, Expo, Tauri, Avalonia), backend/altyapı (tRPC, Auth.js, Clerk, Better Auth, Stripe, Cloudflare Workers, Hono, Docker Compose, Kubernetes, Supabase, SQLAlchemy, Alembic, Mongoose, Firebase) ve medya (LiveKit Agents, Deepgram, ElevenLabs, FFmpeg) dahil
 - İndeks: **118 kütüphane · ~130K section · ~129 MB** — tamamı `editio` hesabındaki D1'de. Canlı durum: `/v1/stats`. Günlük tazeleme: GitHub Actions `refresh-index` (bkz. "Günlük tazeleme").
 - Assembly: resmî **NASM** manual kaynağı (`netwide-assembler/nasm`, BSD-2-Clause)
 - Backend: Workers + D1 (SQLite **FTS5**, harici içerik tablosu) + **Workers Cache** (tiered, global) — AI Search yok, sıfır vektör maliyeti
-- İstemci: `editio` CLI (Node ≥18, bağımlılık yok) + `SKILL.md`
+- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (Dotsyazilim/Mivo hesabı, `dots.net.tr` zone'u). Statik `catalog.json`/`stats.json` + kütüphane başına immutable paketler (`packs/*.json.gz`, 118 paket ~39 MB). Cache Rules: katalog 1 saat, paketler 1 yıl. Skill (`editio_search.py`) aramayı istemcide yapar; Worker/D1 yalnızca fallback'te çalışır. Yenileme: `scripts/build-cdn.mjs` + `scripts/upload-cdn.sh`
+- İstemci: `SKILL.md` + `scripts/editio_search.py` / `editio_fetch.py` (CDN paketleri, lokal arama); `editio` CLI yalnızca kurulum (`setup`/`config`) içindir, veri sorgusu yapmaz
 - Kalite: 21 soruluk eval → **top-1 %100, top-5 %100**
 
 ```
@@ -24,7 +27,7 @@ D1  chunks + chunks_fts (bm25)   versions   libraries/aliases
 Worker  /v1/search /v1/versions /v1/docs /v1/section /v1/stats
       │        (+ Workers Cache: cache hit'te Worker/D1 çalışmaz)
       ▼
-editio CLI  ──►  SKILL.md  ──►  agent
+SKILL.md + scripts  ──►  agent  (CDN paketleri, lokal arama)
 ```
 
 ## Hızlı başlangıç
@@ -38,25 +41,23 @@ npm pack && npm i -g ./editio-1.0.0.tgz   # A) tarball (bugün çalışır)
 # npm i -g editio                         # C) npm publish sonrası
 # npm link                               # geliştirme
 
-editio setup                        # skill'i claude/opencode/cursor/agents'e kurar
-editio stats
+editio setup                        # skill'i + scriptleri claude/opencode/cursor/agents'e kurar
 ```
 
 Paylaşım sırası: `npm publish` (veya repoyu public yap / tarball dağıt) → kullanıcı
-`npm i -g ...` → `editio setup` → `editio stats`. Okuma uçları anahtarsızdır.
+`npm i -g ...` → `editio setup`. Veri sorguları CLI'dan değil, kurulan skill'in
+scriptlerinden gider.
 
-Kullanım:
+Kullanım (skill scriptleri; CLI veri sorgusu yapmaz — eski `library/docs/versions/search/stats` komutları kaldırıldı):
 
 ```bash
-editio library "next.js"                          # -> /vercel/next.js
-editio docs /vercel/next.js "proxy middleware" --version 16 --lang ts
-editio docs python "asyncio.create_task"         # kısa id de çalışır
-editio versions /vercel/next.js
-editio search fastapi
+python3 ~/.claude/skills/editio/scripts/editio_search.py resolve "next.js"          # -> /vercel/next.js
+python3 ~/.claude/skills/editio/scripts/editio_search.py docs "/vercel/next.js" "proxy middleware"
+python3 ~/.claude/skills/editio/scripts/editio_search.py versions "/vercel/next.js"
 ```
 
-`editio setup` sonrası ajan, kütüphane sorusunda önce `editio library`, sonra
-`editio docs` çağırır. Skill metni: [`cli/skills/editio/SKILL.md`](cli/skills/editio/SKILL.md).
+`editio setup` sonrası ajan, kütüphane sorusunda önce `resolve`, sonra
+`docs` çağırır. Skill metni: [`cli/skills/editio/SKILL.md`](cli/skills/editio/SKILL.md).
 
 ## API
 
@@ -292,6 +293,14 @@ printf '%s' "$ADMIN_TOKEN" | wr-editio secret put ADMIN_TOKEN
 - Hesap: `EDITIO_CF_ACCOUNT_ID` (`wr-editio`).
 - D1: `editio` → `1f3a7fb8-7c3a-4d15-bc98-c18675f1133b` (komutlar `DB` binding'i + `database_id` ile çalışır)
 - Worker: `editio-api` → <https://editio-api.editio.workers.dev>
+- CDN yenileme (ingest sonrası):
+
+  ```bash
+  source /Volumes/HIKVISION/Projects/SKILLS/Cloudflare/cloudflare-multi-account.zsh
+  export CLOUDFLARE_API_TOKEN=$EDITIO_CF_API_TOKEN CLOUDFLARE_ACCOUNT_ID=$EDITIO_CF_ACCOUNT_ID
+  node scripts/build-cdn.mjs && zsh scripts/upload-cdn.sh
+  python3 scripts/test-cdn-search.py && python3 scripts/test-skill-fetch.py
+  ```
 - Site: `editio_web` repo'su, Pages projesi `editio` (aynı hesap) →
   <https://editio.dots.net.tr>. Özel alan adı CNAME'i `dots.net.tr` zone'unda
   (o zone Mivo hesabında kalıyor), sertifika projede `active`.
@@ -329,7 +338,7 @@ docs-sources.json       118 kaynak kataloğu
 .github/workflows/ingest.yml  günlük changed-only tazeleme (secret gerekli)
 worker/src/index.ts     API (routing, FTS, rerank, normalization, sürüm çözümleme, cache, append ingest, cron bakımı)
 ingest/src/             versions · source (sparse clone + ref çözümü) · docc · parse · push · run · check-stale · merge-catalog · eval
-cli/bin/editio.mjs       CLI (zero-dep)
+cli/bin/editio.mjs       installer CLI (setup/config; veri sorgusu yok)
 cli/skills/editio/       agent skill şablonu
 scripts/probe.mjs       katı sıralama ölçümü
 scripts/check-format.mjs biçim/lint kontrolü
