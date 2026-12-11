@@ -18,6 +18,8 @@ IDF instead of FTS5 bm25). ponytail: keep in sync manually; upgrade path is a
 shared spec + golden fixtures if rankings drift.
 """
 import gzip
+import hashlib
+import io
 import json
 import math
 import os
@@ -39,6 +41,10 @@ CDN_DIR = Path.home() / ".editio" / "cdn"
 CATALOG_TTL_S = 3600
 MAX_SECTION_CHARS = 3200
 MAX_TOTAL_CHARS = 16000
+# A corrupt/hostile CDN response must not OOM or disk-fill the client.
+# Live catalog/packs are a few MB each; caps are generous, not tight.
+MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024
+MAX_DECOMPRESSED_BYTES = 128 * 1024 * 1024
 
 STOPWORDS = set(
     "a an the is are was were be been to of in on at for with and or how do does did can could should would i you my we it its this that these those what when where which from by as not but if then than there their".split()
@@ -73,11 +79,14 @@ def cdn_base():
     return (os.environ.get("EDITIO_CDN") or cfg().get("cdn") or CDN_DEFAULT).rstrip("/")
 
 
-def get_bytes(url):
+def get_bytes(url, limit=MAX_DOWNLOAD_BYTES):
     req = urllib.request.Request(url, headers={"accept": "application/json", "user-agent": "editio-fetch/1.0"})
     ctx = ssl_context() if url.startswith("https") else None
     with urllib.request.urlopen(req, timeout=30, context=ctx) as res:
-        return res.read()
+        data = res.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"response too large (> {limit} bytes): {url}")
+    return data
 
 
 def fail(msg):
@@ -110,14 +119,44 @@ def load_catalog(force=False):
 
 def load_pack(lib):
     dest = CDN_DIR / "packs" / Path(lib["pack"]).name
-    if not dest.exists():
-        data = get_bytes(f"{cdn_base()}/{lib['pack']}")
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        tmp = dest.with_name(f"{dest.name}.{os.getpid()}.tmp")
-        tmp.write_bytes(data)
-        tmp.replace(dest)
-    with gzip.open(dest, "rt", encoding="utf-8") as f:
-        return json.load(f)
+    # Catalogs published before pack_sha256 existed skip verification.
+    # ponytail: catalog is unsigned, so this catches pack-only tamper/
+    # corruption; full protection needs catalog signing (see build-cdn.mjs).
+    expected = lib.get("pack_sha256") or None
+
+    def verified(data):
+        return not expected or hashlib.sha256(data).hexdigest() == expected
+
+    def decode(data):
+        with gzip.GzipFile(fileobj=io.BytesIO(data)) as f:
+            raw = f.read(MAX_DECOMPRESSED_BYTES + 1)
+        if len(raw) > MAX_DECOMPRESSED_BYTES:
+            fail(f"CDN pack too large after decompression: {lib['pack']}")
+        return json.loads(raw.decode("utf-8"))
+
+    if dest.exists() and dest.stat().st_size <= MAX_DOWNLOAD_BYTES:
+        cached = dest.read_bytes()
+        if verified(cached):
+            try:
+                return decode(cached)
+            except Exception:
+                # No sha256 in this catalog to catch it pre-decode (or the
+                # gzip/JSON itself is damaged): evict and refetch once below
+                # instead of failing every call until the catalog TTL rolls.
+                dest.unlink(missing_ok=True)
+    data = get_bytes(f"{cdn_base()}/{lib['pack']}")
+    if not verified(data):
+        fail(f"CDN pack integrity check failed (sha256 mismatch): {lib['pack']}")
+    try:
+        # Decode before caching: a corrupt fresh pack must not poison the cache.
+        parsed = decode(data)
+    except Exception:
+        fail(f"CDN pack corrupt (gzip/json decode failed): {lib['pack']}")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(f"{dest.name}.{os.getpid()}.tmp")
+    tmp.write_bytes(data)
+    tmp.replace(dest)
+    return parsed
 
 
 # --------------------------------------------------------------------- util

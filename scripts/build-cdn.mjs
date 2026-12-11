@@ -41,7 +41,8 @@ function sqlLit(s) {
 }
 
 async function d1(sql) {
-  const [bin, prefix] = process.env.WRANGLER ? [process.env.WRANGLER, []] : ["npx", ["wrangler"]];
+  // Pinned exact (sync worker/package-lock.json): this runs in CI with CF tokens in env.
+  const [bin, prefix] = process.env.WRANGLER ? [process.env.WRANGLER, []] : ["npx", ["wrangler@4.173.0"]];
   const env = { ...process.env };
   if (!env.CLOUDFLARE_API_TOKEN && env.EDITIO_CF_API_TOKEN) env.CLOUDFLARE_API_TOKEN = env.EDITIO_CF_API_TOKEN;
   if (!env.CLOUDFLARE_ACCOUNT_ID && env.EDITIO_CF_ACCOUNT_ID) env.CLOUDFLARE_ACCOUNT_ID = env.EDITIO_CF_ACCOUNT_ID;
@@ -214,6 +215,14 @@ async function main() {
         console.log(`[${done}/${targets.length}] ${lib.id}@${served.version} -> ${lib.pack} (${rows.length} sections, ${(gz.length / 1024).toFixed(0)} KB)`);
       }),
     );
+  }
+
+  // Integrity: catalog carries each pack's sha256; editio_search.py verifies
+  // before use. ponytail: catalog itself is unsigned (same R2 write creds
+  // publish both) — this catches pack-only tamper/corruption, not a full
+  // bucket takeover. Upgrade path: sign catalog.json releases.
+  for (const lib of targets) {
+    lib.pack_sha256 = createHash("sha256").update(readFileSync(join(OUT, lib.pack))).digest("hex");
   }
 
   const stats = {
