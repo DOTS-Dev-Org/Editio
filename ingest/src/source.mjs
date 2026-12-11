@@ -1,7 +1,7 @@
 /** Sparse git checkout of a docs subtree. */
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdtemp, rm, readdir, stat } from "node:fs/promises";
+import { mkdtemp, rm, readdir, stat, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 
@@ -97,6 +97,18 @@ const GOOD_DIR = /(^|\/)(library|reference|ref|guides?|docs?|documentation|tutor
 
 export async function listFiles({ root, docsPath, include = ["**/*.md"], exclude = [], maxFiles = 300 }) {
   const base = docsPath && docsPath !== "." ? join(root, docsPath) : root;
+  // Containment: a symlinked (or ../-escaping) docsPath must not redirect
+  // reads outside the checkout. Symlinks below base are already skipped by
+  // walk (Dirent is neither file nor directory); this guards base itself.
+  let rootReal, baseReal;
+  try {
+    [rootReal, baseReal] = await Promise.all([realpath(root), realpath(base)]);
+  } catch {
+    return [];
+  }
+  if (baseReal !== rootReal && !baseReal.startsWith(rootReal + sep)) {
+    throw new Error(`docsPath ${docsPath} resolves outside the checkout — refusing to read`);
+  }
   const inc = include.map(globToRegex);
   const exc = exclude.map(globToRegex);
   const found = [];

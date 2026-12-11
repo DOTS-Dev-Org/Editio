@@ -1,5 +1,6 @@
 /**
- * Direct D1 access over the Cloudflare REST API (no public Worker endpoint).
+ * Direct D1 access over the Cloudflare REST API (the public read API exists
+ * on workers.dev, but writes go through this direct path).
  *
  * Auth: EDITIO_CF_API_TOKEN / EDITIO_CF_ACCOUNT_ID (aliases CLOUDFLARE_API_TOKEN /
  * CLOUDFLARE_ACCOUNT_ID). The token needs D1 Edit; the quota guard also needs
@@ -114,13 +115,23 @@ export async function monthRowsWritten(now = new Date()) {
   return groups.reduce((n, g) => n + (g.sum?.rowsWritten ?? 0), 0);
 }
 
+// In-process reservation for concurrent pushers: assertWriteBudget alone is
+// check-then-act (every concurrent library passes against the same usage
+// snapshot). Callers reserve here and release when their writes finish.
+let reservedRows = 0;
+
 /** Throws when this month's writes passed the budget (fails closed on analytics errors). */
 export async function assertWriteBudget(extraRows = 0) {
   const used = await monthRowsWritten();
-  if (used + extraRows > MONTHLY_WRITE_BUDGET) {
+  if (used + reservedRows + extraRows > MONTHLY_WRITE_BUDGET) {
     throw new Error(
-      `D1 write budget: ${used.toLocaleString()} used + ${extraRows.toLocaleString()} planned > ${MONTHLY_WRITE_BUDGET.toLocaleString()} this month — refusing to write (raise EDITIO_D1_WRITE_BUDGET only after checking billing)`,
+      `D1 write budget: ${used.toLocaleString()} used + ${reservedRows.toLocaleString()} reserved + ${extraRows.toLocaleString()} planned > ${MONTHLY_WRITE_BUDGET.toLocaleString()} this month — refusing to write (raise EDITIO_D1_WRITE_BUDGET only after checking billing)`,
     );
   }
+  reservedRows += extraRows;
   return used;
+}
+
+export function releaseWriteBudget(extraRows = 0) {
+  reservedRows = Math.max(0, reservedRows - extraRows);
 }

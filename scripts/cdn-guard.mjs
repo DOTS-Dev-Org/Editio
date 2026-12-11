@@ -4,8 +4,8 @@
  *
  * Every request that could miss the edge cache costs an R2 Class B op, so the
  * zone blocks everything on the CDN host except:
- *   GET, empty query string, path exactly /catalog.json, /stats.json or a pack
- *   listed in the new (./cdn-dist) or the currently live catalog.
+ *   GET, empty query string, path exactly /catalog.json, /catalog.json.sig,
+ *   /stats.json or a pack listed in the new (./cdn-dist) or live catalog.
  * Blocked: HEAD (never edge-cached -> HeadObject per request), query strings
  * (cache-key busting), unknown paths (uncached 404 -> GetObject per request).
  * Allowed paths are all edge-cached (Cache Rules), so organic misses are bounded
@@ -44,9 +44,9 @@ function packsOf(catalog) {
 }
 
 export function buildExpression(paths) {
-  const all = [...new Set(["/catalog.json", "/stats.json", ...paths])].sort();
+  const all = [...new Set(["/catalog.json", "/catalog.json.sig", "/stats.json", ...paths])].sort();
   for (const p of all) {
-    if (p !== "/catalog.json" && p !== "/stats.json" && !SAFE_PATH.test(p)) {
+    if (p !== "/catalog.json" && p !== "/catalog.json.sig" && p !== "/stats.json" && !SAFE_PATH.test(p)) {
       throw new Error(`refusing unsafe path in allowlist: ${JSON.stringify(p)}`);
     }
   }

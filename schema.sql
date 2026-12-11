@@ -23,6 +23,10 @@ CREATE TABLE IF NOT EXISTS versions (
   status        TEXT NOT NULL DEFAULT 'pending',   -- pending | ready
   source_commit TEXT,
   chunk_count   INTEGER NOT NULL DEFAULT 0,
+  -- Maintained at ingest finalize (push.mjs) so /v1/stats never scans the
+  -- chunks table. Existing DBs: the Worker cron adds this column itself
+  -- (PRAGMA check in runMaintenance) and backfills ready rows once.
+  content_bytes INTEGER NOT NULL DEFAULT 0,
   indexed_at    TEXT,
   PRIMARY KEY (library_id, version)
 );

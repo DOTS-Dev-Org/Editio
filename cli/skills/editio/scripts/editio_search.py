@@ -21,6 +21,7 @@ Scoring/normalization are ports of worker/src/index.ts (simplified: local
 IDF instead of FTS5 bm25). ponytail: keep in sync manually; upgrade path is a
 shared spec + golden fixtures if rankings drift.
 """
+import base64
 import gzip
 import hashlib
 import io
@@ -49,6 +50,14 @@ MAX_TOTAL_CHARS = 7000
 # Live catalog/packs are a few MB each; caps are generous, not tight.
 MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024
 MAX_DECOMPRESSED_BYTES = 128 * 1024 * 1024
+# Catalog trust root: RSA-2048 public key (n, e). build-cdn.mjs signs the
+# exact catalog.json bytes (RSA PKCS#1 v1.5 + SHA-256, base64 in
+# catalog.json.sig) with the matching private key, which is held OUTSIDE
+# the R2 publish credentials; a stolen R2 token alone cannot forge a
+# catalog. Verification below is stdlib-only (pow). Rotation: embed the
+# next key here first, roll clients out, then switch the signer.
+CATALOG_PUBKEY_N_HEX = "981d0ad57d75ec79cb11014805b9a6542d57507900aa099f42caca9d45cf30fd4f4d2e1188ff87bfaf464c7cdf8239d3d3752436602e3b18a5926b49ee4db7cea0bdd59c92a8af96804371c8b1ae690a707ea060d760244e98c663ade4ba04b4b27cc946569356e91fbf89be32913dd7d27b81df2b363357a6ac10a2f5d5dc292e5ed42e49a3610635dbe19b09a7f67be5f864fc21faefc6b703b677fa9a3dea138d5af0d2251565dfbe5152718b8afe4fb96f6ab85f036ca0f60adefb039a0f4b3ef4bcd07dba8272982c3183efbc79c7de3b0d2fbd58149440ac58d4a4eecd7c04bad97c13313552f1ace06deb3d3a2b72907ba08e2222e6014610ef5f44b1"
+CATALOG_PUBKEY_E = 65537
 
 STOPWORDS = set(
     "a an the is are was were be been to of in on at for with and or how do does did can could should would i you my we it its this that these those what when where which from by as not but if then than there their".split()
@@ -101,35 +110,95 @@ def fail(msg):
 CDN_DOWN = "CDN unreachable (check https://editiocdn.dots.net.tr/catalog.json or EDITIO_CDN); fall back to the official docs"
 
 
+_SHA256_DER_PREFIX = bytes.fromhex("3031300d060960864801650304020105000420")
+
+
+def _rsa_verify_sha256(sig_bytes, msg):
+    """RSA PKCS#1 v1.5 + SHA-256 verify with the embedded catalog key."""
+    try:
+        n = int(CATALOG_PUBKEY_N_HEX, 16)
+        k = (n.bit_length() + 7) // 8
+        if len(sig_bytes) != k:
+            return False
+        em = pow(int.from_bytes(sig_bytes, "big"), CATALOG_PUBKEY_E, n).to_bytes(k, "big")
+        if em[0] != 0 or em[1] != 1:
+            return False
+        sep = em.find(b"\x00", 2)
+        if sep < 10 or any(b != 0xFF for b in em[2:sep]):
+            return False
+        return em[sep + 1:] == _SHA256_DER_PREFIX + hashlib.sha256(msg).digest()
+    except Exception:
+        return False
+
+
+def verify_catalog_signature(data, sig_b64):
+    try:
+        raw = sig_b64.encode() if isinstance(sig_b64, str) else bytes(sig_b64)
+        sig = base64.b64decode(raw.strip(), validate=True)
+    except Exception:
+        return False
+    return _rsa_verify_sha256(sig, data)
+
+
+def _verified_cached_catalog(dest, sig_dest):
+    """Parsed cached catalog iff the cached signature verifies it, else None."""
+    try:
+        data = dest.read_bytes()
+        sig = sig_dest.read_bytes()
+    except Exception:
+        return None
+    if not verify_catalog_signature(data, sig):
+        return None
+    try:
+        return json.loads(data.decode("utf-8"))
+    except Exception:
+        return None
+
+
 def load_catalog(force=False):
     dest = CDN_DIR / "catalog.json"
+    sig_dest = CDN_DIR / "catalog.json.sig"
     stale = True
     try:
         stale = force or (time.time() - dest.stat().st_mtime) > CATALOG_TTL_S
     except Exception:
         stale = True
+    if not stale:
+        cached = _verified_cached_catalog(dest, sig_dest)
+        if cached is not None:
+            return cached
+        stale = True  # legacy/unverified cache: fail closed, refetch signed
     if stale:
         try:
             data = get_bytes(f"{cdn_base()}/catalog.json")
+            sig = get_bytes(f"{cdn_base()}/catalog.json.sig")
+            if not verify_catalog_signature(data, sig):
+                raise ValueError("catalog signature verification failed")
             CDN_DIR.mkdir(parents=True, exist_ok=True)
+            sig_tmp = sig_dest.with_name(f"catalog.json.sig.{os.getpid()}.tmp")
+            sig_tmp.write_bytes(sig.strip() + b"\n")
+            sig_tmp.replace(sig_dest)
             tmp = dest.with_name(f"catalog.json.{os.getpid()}.tmp")
             tmp.write_bytes(data)
             tmp.replace(dest)
         except Exception:
-            if not dest.exists():
+            cached = _verified_cached_catalog(dest, sig_dest)
+            if cached is None:
                 raise
+            return cached
     return json.loads(dest.read_text(encoding="utf-8"))
 
 
 def load_pack(lib):
     dest = CDN_DIR / "packs" / Path(lib["pack"]).name
-    # Catalogs published before pack_sha256 existed skip verification.
-    # ponytail: catalog is unsigned, so this catches pack-only tamper/
-    # corruption; full protection needs catalog signing (see build-cdn.mjs).
+    # Fail closed: the (signature-verified) catalog must carry pack_sha256
+    # for every pack; a hashless entry is refused, never trusted. Together
+    # with catalog signing this covers both pack-only and catalog+pack
+    # tamper by anyone holding only the R2 publish credentials.
     expected = lib.get("pack_sha256") or None
 
     def verified(data):
-        return not expected or hashlib.sha256(data).hexdigest() == expected
+        return bool(expected) and hashlib.sha256(data).hexdigest() == expected
 
     def decode(data):
         with gzip.GzipFile(fileobj=io.BytesIO(data)) as f:
@@ -144,8 +213,7 @@ def load_pack(lib):
             try:
                 return decode(cached)
             except Exception:
-                # No sha256 in this catalog to catch it pre-decode (or the
-                # gzip/JSON itself is damaged): evict and refetch once below
+                # gzip/JSON itself is damaged: evict and refetch once below
                 # instead of failing every call until the catalog TTL rolls.
                 dest.unlink(missing_ok=True)
     data = get_bytes(f"{cdn_base()}/{lib['pack']}")

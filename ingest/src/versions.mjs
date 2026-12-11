@@ -51,10 +51,28 @@ function latestOf(versions) {
   return sorted.at(-1) ?? null;
 }
 
+const MAX_JSON_BYTES = 32 * 1024 * 1024;
+
 async function getJson(url) {
   const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(30000) });
   if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
-  return res.json();
+  if (!res.body) return res.json();
+  // Cap bytes while streaming: res.json() would buffer an unbounded body
+  // (the git ls-remote sibling path caps maxBuffer at 128MB).
+  const reader = res.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > MAX_JSON_BYTES) {
+      await reader.cancel().catch(() => {});
+      throw new Error(`${url} -> body exceeds ${MAX_JSON_BYTES} bytes`);
+    }
+    chunks.push(value);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
 export async function resolveVersion(source) {

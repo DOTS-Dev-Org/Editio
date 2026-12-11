@@ -1,9 +1,6 @@
 -- editio D1 maintenance (run after the free-tier daily row-read quota resets)
 --
 --   npx wrangler d1 execute DB -c worker/wrangler.toml --remote --file=scripts/d1-maintenance.sql
---   # or, once the Worker is deployed:
---   curl -X POST -H "x-admin-token: $ADMIN_TOKEN" \
---     https://editio-api.editio.workers.dev/v1/admin/maintenance
 --
 -- The Worker also runs this maintenance from its 00:07 UTC cron trigger.
 -- Removes append-ingest probes, finalizes versions whose finalize batch was
@@ -28,6 +25,8 @@ DELETE FROM chunks
 WHERE key = '/tailwindlabs/tailwindcss.com@4.3.5:background-color#basic-example-real';
 
 -- 3. finalize versions whose chunks landed but whose finalize batch failed
+-- Pending rows carry the expected chunk count in chunk_count (see push.mjs):
+-- promote only on an exact match, never a partial (interrupted) push.
 UPDATE versions
 SET status      = 'ready',
     chunk_count = (
@@ -36,10 +35,11 @@ SET status      = 'ready',
     ),
     indexed_at  = datetime('now')
 WHERE status = 'pending'
-  AND EXISTS (
-    SELECT 1 FROM chunks c
+  AND chunk_count > 0
+  AND (
+    SELECT COUNT(*) FROM chunks c
     WHERE c.library_id = versions.library_id AND c.version = versions.version
-  );
+  ) = chunk_count;
 
 -- 4. repair counters for append-ingested versions (chunk_count starts at 0
 --    when the version row pre-existed)
@@ -49,6 +49,17 @@ SET chunk_count = (
   WHERE c.library_id = versions.library_id AND c.version = versions.version
 )
 WHERE status = 'ready';
+
+-- 4b. backfill maintained byte counters once (versions.content_bytes;
+--     written at ingest finalize by push.mjs, auto-migrated by the Worker
+--     cron — if you run this file before any cron run, first:
+--     ALTER TABLE versions ADD COLUMN content_bytes INTEGER NOT NULL DEFAULT 0;)
+UPDATE versions
+SET content_bytes = (
+  SELECT COALESCE(SUM(length(c.content)),0) FROM chunks c
+  WHERE c.library_id = versions.library_id AND c.version = versions.version
+)
+WHERE status = 'ready' AND content_bytes = 0;
 
 -- 5. SwiftUI now has its own library; the old Swift book alias must point there
 UPDATE aliases SET library_id = '/apple/swiftui' WHERE alias = 'swiftui';

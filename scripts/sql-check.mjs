@@ -109,6 +109,27 @@ try {
   checks.push({ name: "stats aggregate", ok: false, detail: e.message });
 }
 
+// 5. maintained content_bytes: backfill once, then /v1/stats sums versions
+//    only (no chunks scan). Mirrors handleStats + runMaintenance step 4b.
+try {
+  db.prepare(
+    `UPDATE versions
+     SET content_bytes = (SELECT COALESCE(SUM(length(c.content)),0) FROM chunks c WHERE c.library_id = versions.library_id AND c.version = versions.version)
+     WHERE status = 'ready' AND content_bytes = 0`,
+  ).run();
+  const row = db
+    .prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(chunk_count),0) AS c, COALESCE(SUM(content_bytes),0) AS b FROM versions WHERE status='ready'`)
+    .get();
+  const direct = db.prepare(`SELECT COALESCE(SUM(length(content)),0) AS b FROM chunks`).get();
+  checks.push({
+    name: "maintained content_bytes",
+    ok: row.b === direct.b && row.b > 0,
+    detail: `summed=${row.b} direct=${direct.b}`,
+  });
+} catch (e) {
+  checks.push({ name: "maintained content_bytes", ok: false, detail: e.message });
+}
+
 let bad = 0;
 for (const c of checks) {
   if (!c.ok) bad++;

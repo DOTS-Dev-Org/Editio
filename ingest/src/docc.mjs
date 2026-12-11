@@ -2,10 +2,27 @@
 
 const UA = { "user-agent": "editio-ingest/1.0 (+https://github.com/DOTS-Dev-Org/editio)" };
 
+const MAX_JSON_BYTES = 16 * 1024 * 1024;
+
 async function getJson(url) {
   const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(30000) });
   if (!res.ok) throw new Error(`${url} -> HTTP ${res.status}`);
-  return res.json();
+  if (!res.body) return res.json();
+  // Cap bytes while streaming: res.json() would buffer an unbounded body.
+  const reader = res.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > MAX_JSON_BYTES) {
+      await reader.cancel().catch(() => {});
+      throw new Error(`${url} -> body exceeds ${MAX_JSON_BYTES} bytes`);
+    }
+    chunks.push(value);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
 /**
@@ -28,6 +45,9 @@ export async function collectDoccPages({
     const url = String(ref.url).split("#")[0];
     if (!url.startsWith(root)) return;
     if (seen.has(url)) return;
+    // Bound the BFS frontier: only maxFiles pages are ever fetched, so a
+    // crawl graph referencing unbounded unique URLs must not grow `seen`.
+    if (seen.size >= maxFiles * 10) return;
     seen.add(url);
     queue.push(url);
   }

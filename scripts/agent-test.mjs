@@ -11,7 +11,7 @@
  */
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { execFile } from "node:child_process";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -108,7 +108,9 @@ const TOOLS = [
   },
 ];
 
-function runCli(command) {
+// Exported for the allowlist regression test; importing this module does
+// not run the cases (see the main guard at the bottom).
+export function runCli(command) {
   // hard allowlist: only the skill search script, no shell metacharacters
   // ponytail: quoted paths may contain spaces (e.g. "DOTS Dev/editio"), so allow a quoted script path token.
   if (!/^python3\s+(?:"[^"]*editio_search\.py"|'[^']*editio_search\.py'|\S*editio_search\.py)\s+(resolve|docs|versions)(\s|$)/.test(command) || /[;&|`$><\n]/.test(command)) {
@@ -117,9 +119,17 @@ function runCli(command) {
   const parts = command.match(/"[^"]*"|'[^']*'|\S+/g)?.map((s) => s.replace(/^["']|["']$/g, "")) ?? [];
   const idx = parts.findIndex((p) => p.endsWith("editio_search.py"));
   if (idx < 0) return Promise.resolve({ error: "editio_search.py path not found in command." });
-  return new Promise((resolve) => {
-    execFile("python3", [...parts.slice(idx)], { timeout: 180000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
-      resolve({ output: (stdout || "").slice(0, 24000) || (stderr || String(err?.message ?? "")).slice(0, 4000) });
+  // Suffix alone is not identity: the LLM-supplied path must resolve to
+  // exactly the canonical SEARCH_PY, and we execute that path (not the
+  // supplied string) without inheriting the operator's API key.
+  if (resolve(parts[idx]) !== resolve(SEARCH_PY)) {
+    return Promise.resolve({ error: "Only the canonical editio_search.py path is allowed." });
+  }
+  const env = { ...process.env };
+  delete env.OPENCODE_API_KEY;
+  return new Promise((resolvePromise) => {
+    execFile("python3", [SEARCH_PY, ...parts.slice(idx + 1)], { timeout: 180000, maxBuffer: 8 * 1024 * 1024, env }, (err, stdout, stderr) => {
+      resolvePromise({ output: (stdout || "").slice(0, 24000) || (stderr || String(err?.message ?? "")).slice(0, 4000) });
     });
   });
 }
@@ -191,6 +201,7 @@ async function runCase(c) {
   return { id: c.id, pass, usedTool, calls, answer, mustOk, mustNotOk };
 }
 
+async function main() {
 let passed = 0;
 const results = [];
 const cases = ONLY ? CASES.filter((c) => c.id.includes(ONLY)) : CASES;
@@ -236,3 +247,8 @@ writeFileSync(
 );
 console.log(`transcript: .tmp/agent-test.json`);
 if (passed < cases.length) process.exitCode = 1;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  await main();
+}

@@ -5,7 +5,7 @@ name: refresh-index
 # libraries are cloned, parsed and pushed. The Worker cron (00:07 UTC) only
 # does D1 maintenance; this is the job that actually pulls fresh docs.
 # Writes go straight to D1 over the Cloudflare REST API (ingest/src/d1.mjs);
-# the Worker has no public endpoint. Requires repo secrets EDITIO_CF_API_TOKEN
+# the Worker serves the public read API separately. Requires repo secrets EDITIO_CF_API_TOKEN
 # (D1 Edit + Account Analytics Read, for the monthly write-budget guard) and
 # EDITIO_CF_ACCOUNT_ID.
 # Optional repo variable INGEST_LIMIT caps libraries per run (default 25,
@@ -22,6 +22,9 @@ name: refresh-index
 # re-uploading every pack is pure waste. This needs two more repo secrets
 # (same names/values as the local cloudflare-multi-account bootstrap):
 #   MIVO_CF_API_TOKEN / MIVO_CF_ACCOUNT_ID      (Mivo account: R2 put + dots.net.tr Zone WAF Edit for cdn-guard)
+#   EDITIO_CATALOG_SIGNING_KEY                  (RSA private PEM, catalog signing trust root;
+#                                                public half embedded in editio_search.py.
+#                                                Generate once, store ONLY here + offline backup)
 # Without them the CDN steps are skipped with a workflow warning.
 
 on:
@@ -98,12 +101,13 @@ jobs:
       - id: cdnsecrets
         env:
           MIVO_CF_API_TOKEN: ${{ secrets.MIVO_CF_API_TOKEN }}
+          EDITIO_CATALOG_SIGNING_KEY: ${{ secrets.EDITIO_CATALOG_SIGNING_KEY }}
         run: |
-          if [ -n "$MIVO_CF_API_TOKEN" ]; then
+          if [ -n "$MIVO_CF_API_TOKEN" ] && [ -n "$EDITIO_CATALOG_SIGNING_KEY" ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::CDN rebuild skipped: MIVO_CF_API_TOKEN secret is not set — the CDN will lag D1 until they are added (Settings > Secrets > Actions)"
+            echo "::warning::CDN rebuild skipped: MIVO_CF_API_TOKEN and/or EDITIO_CATALOG_SIGNING_KEY secret is not set — the CDN will lag D1 until they are added (Settings > Secrets > Actions). The signing key is the catalog trust root: keep it only in Actions secrets, never in the repo."
           fi
 
       # Runs when ingest changed something, on the weekly self-heal schedule,
@@ -112,6 +116,8 @@ jobs:
       # (!cancelled()), publishing whatever landed in D1.
       - name: Rebuild CDN packs from D1
         if: ${{ !cancelled() && steps.cdnsecrets.outputs.present == 'true' && (steps.check.outputs.count != '0' || github.event_name == 'workflow_dispatch' || github.event.schedule == '23 4 * * 1') }}
+        env:
+          EDITIO_CATALOG_SIGNING_KEY: ${{ secrets.EDITIO_CATALOG_SIGNING_KEY }}
         run: node scripts/build-cdn.mjs --seed-from-cdn
 
       - name: Upload CDN packs to R2
