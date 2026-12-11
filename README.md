@@ -51,20 +51,18 @@ SKILL.md + editio_search.py  ──►  agent  (local search)     editio_web dem
 
 ## Quick start
 
-> The repository is **public**; the npm package is not published yet
-> (publishing needs a maintainer npm login), so install from GitHub or a
-> local tarball today:
+> Published on npm as `@dots_software/editio` (the bin name stays
+> `editio`; the CLI is installer-only — `setup`/`config`, no data queries):
 
 ```bash
-npm i -g github:DOTS-Dev-Org/editio       # A) GitHub (works today)
-# npm pack && npm i -g ./editio-1.0.0.tgz  # B) tarball from a checkout
-# npm i -g editio                          # C) after `npm publish`
-# npm link                                 # development
+npm i -g @dots_software/editio            # npm (recommended)
+# npm i -g github:DOTS-Dev-Org/editio       # alternative: from GitHub
+# npm pack && npm i -g ./dots_software-editio-1.0.0.tgz  # tarball from a checkout
+# npm link                                  # development (from the repo root)
 
 editio setup                        # installs the skill + scripts for claude/opencode/cursor/agents
 ```
 
-Sharing order: maintainer runs `npm publish` once → user runs
 `npm i -g ...` → `editio setup`. Data queries go through the installed
 skill's scripts, not the CLI.
 

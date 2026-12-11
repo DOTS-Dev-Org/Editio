@@ -49,19 +49,18 @@ SKILL.md + editio_search.py  ──►  agent  (lokal arama)     editio_web demo
 
 ## Hızlı başlangıç
 
-> Depo **public**; npm paketi henüz yayınlı değil (publish bakıcının npm
-> girişi ister), o yüzden bugün GitHub veya lokal tarball kurulumu kullan:
+> npm'de `@dots_software/editio` olarak yayınlı (bin adı `editio` kalır;
+> CLI yalnızca kurulum içindir — `setup`/`config`, veri sorgusu yok):
 
 ```bash
-npm i -g github:DOTS-Dev-Org/editio       # A) GitHub (bugün çalışır)
-# npm pack && npm i -g ./editio-1.0.0.tgz  # B) checkout'tan tarball
-# npm i -g editio                         # C) `npm publish` sonrası
-# npm link                               # geliştirme
+npm i -g @dots_software/editio            # npm (önerilen)
+# npm i -g github:DOTS-Dev-Org/editio       # alternatif: GitHub'dan
+# npm pack && npm i -g ./dots_software-editio-1.0.0.tgz  # checkout'tan tarball
+# npm link                                  # geliştirme (repo kökünden)
 
 editio setup                        # skill'i + scriptleri claude/opencode/cursor/agents'e kurar
 ```
 
-Paylaşım sırası: bakıcı bir kez `npm publish` yapar → kullanıcı
 `npm i -g ...` → `editio setup`. Veri sorguları CLI'dan değil, kurulan skill'in
 scriptlerinden gider.
 
