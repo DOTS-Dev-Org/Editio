@@ -11,7 +11,7 @@ One indexed snapshot per library: exact only when the docs repo carries the
 release tag itself, otherwise labelled `snapshot-<commit>` — never present a
 snapshot as a release version.
 
-<!-- PYTHON_BIN: python3 — kullanıcı kendi ortamına göre bu satırı değiştirebilir (Windows: python). Agent, ilk çağrıdan önce çalıştırma: macOS/Linux'ta `python3 --version`, Windows'ta `python --version`; çalışan komutu seç. -->
+Python command: `python3` on macOS/Linux, `python` on Windows. Before the first call, run `<cmd> --version` and use the command that works; the examples below use `python3`.
 
 ## Requests (editio_search.py — always, never raw curl)
 
@@ -20,10 +20,12 @@ that resolves libraries and searches **locally over static CDN packs**
 (`https://editiocdn.dots.net.tr`, cached under `~/.editio/cdn/`) — no API
 call (there is no public API): if the CDN is unreachable or the library
 is not in its catalog, the script exits with an error (say so and fall back
-to the official docs). Call it with the Python command from the `PYTHON_BIN`
-comment above (Windows: `python`), substituting `<skill-dir>` with the folder
+to the official docs). Call it with the Python command from the note above,
+substituting `<skill-dir>` with the folder
 containing this SKILL.md. Strip `'` from query text (replace with a space).
-Keep queries short: API names + intent keywords.
+Keep queries short: API names + intent keywords. The corpus is English —
+translate non-English intent (e.g. a Turkish question) into short English
+keywords before searching; a non-English query returns `quality: none`.
 
 1. Resolve the library id:
 
@@ -58,13 +60,23 @@ Keep queries short: API names + intent keywords.
    against a project with a known version, also pass `--strict-version`:
    the script then refuses (`ok: false`, exit 1, no sections) unless the
    served pack matches exactly — unknown version counts as mismatch, so
-   omit it for latest/general research. `--lang <lang>` only when a
-   specific language is needed.
+   omit it for latest/general research. `--lang <code-lang>` filters by
+   **code** language (`ts`, `js`, …), not natural language — use it only when
+   a specific code language is needed.
 
 If Python or the script is unavailable, say so and use the official docs
 (`library.homepage`); there is no HTTP API to call instead.
 
-3. Answer from the returned sections only. Cite `Name vX.Y.Z — <source_url>`
+3. Check available versions when currency or version choice matters:
+
+   ```bash
+   python3 <skill-dir>/scripts/editio_search.py versions "/vercel/next.js"
+   ```
+
+   `docs` output also carries `available_versions`, so this is optional when
+   that field already answers the question.
+
+4. Answer from the returned sections only. Cite `Name vX.Y.Z — <source_url>`
    (or `Name snapshot-<commit> (indexed <date>) — <source_url>` for snapshots).
 
 ## Rules

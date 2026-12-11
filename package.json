@@ -4,7 +4,7 @@
   "description": "Editio — version-aware documentation service: Worker + D1 FTS5 index + CLI + agent skill",
   "type": "module",
   "bin": { "editio": "cli/bin/editio.mjs" },
-  "files": ["cli/bin", "cli/skills"],
+  "files": ["cli/bin", "cli/skills", "!cli/skills/**/__pycache__/**"],
   "engines": { "node": ">=18" },
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/DOTS-Dev-Org/Editio.git" },

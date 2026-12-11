@@ -1,5 +1,7 @@
 # editio
 
+[English quickstart](README.en.md)
+
 Sürüm farkındalıklı doküman servisi: ajan çalıştırdığı sürümü söyler, editio o
 sürümün bölümlerini kaynağıyla döndürür — sessizce `latest` dönmez. Skill
 kullanıcıya (CLI yalnızca kurulum aracıdır), indeks ve arama arka planda
@@ -162,12 +164,12 @@ Etiketleme kuralı: sürüm tag'i doküman reposunun kendisinde varsa içerik o
 tag'den çekilir ve registry sürümüyle etiketlenir; yoksa içerik doküman
 `HEAD`'inden alınır ve `snapshot-<commit>` olarak etiketlenir; DocC
 `snapshot-<tarih>`. Her `/v1/docs` yanıtı `indexed_at` + `source_commit`
-taşır; CLI 14 günden eski snapshot'ta uyarır.
+taşır; 14 günden eski snapshot'ı skill/ajan kullanıcıya bildirir (bkz. `cli/skills/editio/SKILL.md`).
 
 Yeniden publish kuralı: sıfır chunk üreten bir ref publish edilmez; önceki
 indeks korunur ve run fail olur.
 
-- `docs-sources.json` → 118 kayıt: `repo`, `docsPath`, `include` glob, lisans, `versionSource`.
+- `docs-sources.json` → 121 kayıt: `repo`, `docsPath`, `include` glob, lisans, `versionSource`. 118'i CDN kataloğunda indeksli; `/cloudflare/d1`, `/cloudflare/kv`, `/cloudflare/r2` henüz ingest/publish bekliyor ve `resolve`'da görünmez.
 - `versionSource`: npm, pypi, crates, nuget, maven, packagist, rubygems, github-tags, static.
 - Parse: Markdown/MDX, reStructuredText, AsciiDoc, DocBook (XML/SGML), Texinfo, POD, RDoc, NASM (`.src`), **HTML (TypeDoc/three.js)**, **Apple DocC JSON**.
 - Chunk = başlık bölümü; **kod bloğu asla bölünmez**; `heading_path` breadcrumb olarak indekste.
@@ -223,6 +225,8 @@ kontrol edildi. Stripe Node sürümü `pending` kaldıysa
 
 ## Kalite ölçümü
 
+> Önkoşul: `eval`/`probe`/`check-format` için `cd worker && npx wrangler dev` çalışıyor olmalı (scriptler default `http://localhost:8787` kullanır; public API yok). `test-cdn-search.py` canlı CDN'den indirir, `sql-check.mjs` yereldir.
+
 ```bash
 node ingest/src/eval.mjs       # 21 sorgu, top-K (gevşek: doğru sayfa üst sıralarda mı)
 node scripts/probe.mjs         # 15 sorgu, katı: API imza bölümü top-1'de mi
@@ -251,7 +255,7 @@ camelCase prefix eşleşmesi (`"rest"*` → `@RestController`).
 
 ### Canlı doğrulama
 
-Doğrulama artık ayrı bir kopya yerine doğrudan production API üzerinde çalışır:
+Doğrulama, önce `cd worker && npx wrangler dev` (remote D1 binding) çalıştırılıyorsa `http://localhost:8787` üzerindeki yerel Worker'a karşı yapılır; public API yok, scriptler default bunu kullanır:
 
 ```bash
 npm run verify:new   # 54/54 ok — her yeni kütüphane için örnek sorgu + quality
@@ -274,8 +278,8 @@ ikinci D1 kotası gereksizdi. Cron 00:07 UTC'de production D1 üzerinde bakımı
 2. Kütüphane başına tek indeksli sürüm tutulur. Sürüm etiketi yalnızca doküman
    tag'i içerikle eşleşiyorsa registry sürümüdür; aksi hâlde içerik HEAD'den
    gelir ve `snapshot-<commit>` etiketi taşır (bkz. "Günlük tazeleme").
-3. API `available_versions` döndürür; istemci farkı kullanıcıya bildirir.
-   Her yanıt `indexed_at` + `source_commit` taşır; CLI stale uyarısı üretir.
+3. Yanıt `available_versions` döndürür; skill/ajan farkı kullanıcıya bildirir.
+   Her yanıt `indexed_at` + `source_commit` taşır; skill 14 günden eski snapshot'ta uyarır.
 
 ## Kaynak lisansları
 
@@ -336,7 +340,7 @@ cd worker && npx wrangler deploy   # public URL yok; yalnızca cron tetikleyicis
 
 ```
 schema.sql              D1 şeması + FTS5 + trigger'lar
-docs-sources.json       118 kaynak kataloğu
+docs-sources.json       121 kaynak kataloğu (118'i CDN'de indeksli)
 .github/workflows/ingest.yml  günlük changed-only tazeleme (secret gerekli)
 worker/src/index.ts     API (routing, FTS, rerank, normalization, sürüm çözümleme, cache, append ingest, cron bakımı)
 ingest/src/             versions · source (sparse clone + ref çözümü) · docc · parse · push · run · check-stale · merge-catalog · eval
@@ -370,12 +374,12 @@ scripts/d1-maintenance.sql        kota sonrası D1 bakımı (cron aynısını ç
 - **Eval seti eski 21 sorguyu kapsıyor**: yeni 52 kaynak için `probe.mjs` /
   `eval.mjs` sorguları henüz genişletilmedi; sıralama regresyonu için ilgili
   kütüphanelerden örnek API soruları eklenmeli.
-- Katalog 118 kütüphane; tamamı indekste (2026-12-10 tazeleme turu).
+- CDN kataloğu 118 kütüphane; tamamı indekste (2026-12-10 tazeleme turu). `docs-sources.json` 121 kayıt içerir; `/cloudflare/d1`, `/cloudflare/kv`, `/cloudflare/r2` henüz indeks/publish bekliyor.
   Katalogda olmayan popüler kütüphaneler `docs-sources.json`'a eklenip
   yeniden ingest edilmedikçe bulunmaz.
 - **Lokal arama Worker rerank'inin portu** (`editio_search.py`, alan
   ağırlıklı BM25F benzeri skor + aynı başlık/imza/sayfa sinyalleri):
-  `test-cdn-search.py` ile ölçülür, taban top-1 12/15. Kalan iki miss
+  `test-cdn-search.py` ile ölçülür, taban top-1 13/15. Kalan iki miss
   API ile paylaşılır (Go stdlib referansı korpusta yok; Django
   "QuerySet filter"da ``QuerySet`` API bölümü `filter()` bölümünün
   önünde — sıkı başlık beklentisi API'de de tutmuyor). Sıralama

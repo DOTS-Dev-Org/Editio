@@ -1,7 +1,7 @@
 {
   "name": "editio",
   "version": "1.0.0",
-  "description": "Editio — version-aware documentation CLI for AI agents (D1 FTS5 backend)",
+  "description": "Editio — installer CLI for the version-aware documentation agent skill (CDN packs, local search)",
   "type": "module",
   "bin": { "editio": "./bin/editio.mjs" },
   "files": ["bin", "skills"],
