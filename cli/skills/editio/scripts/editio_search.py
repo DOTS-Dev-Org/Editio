@@ -26,14 +26,16 @@ import gzip
 import hashlib
 import io
 import json
+import marshal
 import math
 import os
 import re
 import sys
-import ssl
 import time
-import urllib.request
 from pathlib import Path
+
+# ponytail: ssl/urllib.request imported lazily inside the network helpers —
+# urllib.request alone costs ~17ms of startup and the warm path never needs it.
 
 CDN_DEFAULT = "https://editiocdn.dots.net.tr"
 CDN_DIR = Path.home() / ".editio" / "cdn"
@@ -75,6 +77,8 @@ _SSL_CTX = None
 
 
 def ssl_context():
+    import ssl
+
     # Building a context loads the trust store; cache it process-wide.
     global _SSL_CTX
     if _SSL_CTX is not None:
@@ -101,6 +105,8 @@ def cdn_base():
 
 
 def get_bytes(url, limit=MAX_DOWNLOAD_BYTES):
+    import urllib.request
+
     req = urllib.request.Request(url, headers={"accept": "application/json", "user-agent": "editio-fetch/1.0"})
     ctx = ssl_context() if url.startswith("https") else None
     with urllib.request.urlopen(req, timeout=30, context=ctx) as res:
@@ -215,15 +221,50 @@ def load_pack(lib):
             fail(f"CDN pack too large after decompression: {lib['pack']}")
         return json.loads(raw)  # bytes in: skips a full-size str copy
 
+    # Parsed-pack cache: marshal of the already sha256-verified + decoded
+    # pack, keyed by the catalog-signed pack_sha256 prefix + Python version.
+    # Loads in ~3ms vs ~22ms gzip+JSON. ponytail: trusts local-fs writes to
+    # ~/.editio/cdn/packs (same boundary as .pyc); a corrupt/foreign file
+    # falls through to the verified gzip path below. Drop the cache if that
+    # boundary ever stops being acceptable.
+    def marshal_path():
+        return dest.with_name(
+            f"{dest.name}.{expected[:16]}.py{sys.version_info[0]}{sys.version_info[1]}.marshal"
+        ) if expected else None
+
+    def write_marshal(gz_len, parsed):
+        path = marshal_path()
+        if path is None or gz_len <= 256 * 1024:
+            return
+        try:
+            blob = marshal.dumps(parsed)
+            tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+            tmp.write_bytes(blob)
+            tmp.replace(path)
+        except Exception:
+            pass
+
+    path = marshal_path()
+    if path is not None:
+        try:
+            hit = marshal.loads(path.read_bytes())
+            if isinstance(hit, dict) and ("sections" in hit or "versions" in hit):
+                return hit
+        except Exception:
+            pass  # missing/corrupt/stale-python cache: verified path below
+
     if dest.exists() and dest.stat().st_size <= MAX_DOWNLOAD_BYTES:
         cached = dest.read_bytes()
         if verified(cached):
             try:
-                return decode(cached)
+                parsed = decode(cached)
             except Exception:
                 # gzip/JSON itself is damaged: evict and refetch once below
                 # instead of failing every call until the catalog TTL rolls.
                 dest.unlink(missing_ok=True)
+            else:
+                write_marshal(len(cached), parsed)
+                return parsed
     data = get_bytes(f"{cdn_base()}/{lib['pack']}")
     if not verified(data):
         fail(f"CDN pack integrity check failed (sha256 mismatch): {lib['pack']}")
@@ -236,6 +277,7 @@ def load_pack(lib):
     tmp = dest.with_name(f"{dest.name}.{os.getpid()}.tmp")
     tmp.write_bytes(data)
     tmp.replace(dest)
+    write_marshal(len(data), parsed)
     return parsed
 
 
@@ -779,6 +821,8 @@ def print_json(obj):
 
 
 def _fetch_json(url, timeout=5):
+    import urllib.request
+
     req = urllib.request.Request(url, headers={"accept": "application/json", "user-agent": "editio-fetch/1.0"})
     ctx = ssl_context() if url.startswith("https") else None
     with urllib.request.urlopen(req, timeout=timeout, context=ctx) as res:
