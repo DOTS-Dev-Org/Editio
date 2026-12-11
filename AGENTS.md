@@ -13,6 +13,7 @@
 - Never scan/read: `cdn-dist/` (51M packs), `worker/node_modules/` (318M), `.tmp/`.
 - Docs queries: `EDITIO_MAX_DOCS_PER_HOUR=0` disables local budget for tests. Local CDN test: `python3 -m http.server 8791 --directory cdn-dist` + `EDITIO_CDN=http://127.0.0.1:8791`.
 - Reply in Turkish, caveman style (global rules); commit subjects Turkish, short: `alan: değişiklik`.
+- Branch yok: yeni branch açma/push'lama. Oturum başında `git branch --show-current` ile `main`'de olduğunu doğrula; sadece `main`'e commit+push.
 
 ## Verify (fast, no network)
 ```bash
