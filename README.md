@@ -21,8 +21,8 @@ edition it came from.
 - Landing page: <https://editio.dots.net.tr>
 - Public API: <https://editio-api.editio.workers.dev> (`/v1/search`, `/v1/docs`, `/v1/versions`, `/v1/libraries`, `/v1/stats`); the skill reads static CDN packs instead (zero D1 reads) and 200 API responses are edge-cached for a day. Ingest writes to D1 directly over the Cloudflare REST API.
 - Contact / support: <supporteditio@dots.net.tr>
-- Scope: **127-library** catalog; including Rust/Go, frontend (Tailwind, shadcn/ui, Radix, TanStack Router, Redux Toolkit, Motion, Three.js, R3F, Zod), AI/ML (LangChain, LangGraph, LlamaIndex, OpenAI/Anthropic/Google SDK, MCP, Ollama, vLLM, llama.cpp, Transformers, Diffusers, Docling, Unstructured, PyMuPDF), mobile/desktop (SwiftUI, SwiftData, Jetpack Compose, Expo, Tauri, Avalonia), backend/infrastructure (tRPC, Auth.js, Clerk, Better Auth, Stripe, Cloudflare Workers, Hono, Docker Compose, Kubernetes, Supabase, SQLAlchemy, Alembic, Mongoose, Firebase) and media (LiveKit Agents, Deepgram, ElevenLabs, FFmpeg)
-- Index: **127 libraries · 130 versions · ~174K sections · ~145 MB** — all in D1 in the `editio` account. Live status: <https://editiocdn.dots.net.tr/stats.json>. Daily refresh: GitHub Actions `refresh-index` (see "Daily refresh").
+- Scope: **135-library** catalog; including Rust/Go, frontend (Tailwind, shadcn/ui, Radix, TanStack Router, Redux Toolkit, Motion, Three.js, R3F, Zod), AI/ML (LangChain, LangGraph, LlamaIndex, OpenAI/Anthropic/Google SDK, MCP, Ollama, vLLM, llama.cpp, Transformers, Diffusers, Docling, Unstructured, PyMuPDF), mobile/desktop (SwiftUI, SwiftData, Jetpack Compose, Expo, Tauri, Avalonia), backend/infrastructure (tRPC, Auth.js, Clerk, Better Auth, Stripe, Cloudflare Workers, Hono, Docker Compose, Kubernetes, Supabase, SQLAlchemy, Alembic, Mongoose, Firebase) and media (LiveKit Agents, Deepgram, ElevenLabs, FFmpeg)
+- Index: **135 libraries · 141 versions · ~193K sections · ~161 MB** — all in D1 in the `editio` account. Live status: <https://editiocdn.dots.net.tr/stats.json>. Daily refresh: GitHub Actions `refresh-index` (see "Daily refresh").
 - Client: `SKILL.md` + `scripts/editio_search.py` (CDN packs, local search); the `editio` CLI is only for installation (`setup`/`config`) and makes no data queries
 - Quality: 21-query eval → **top-1 90% (19/21), top-5 100%**; probe (16 strict API cases) → **top-1 94% (15/16), top-5 100%** (2026-12-11 live runs)
 
@@ -31,7 +31,7 @@ edition it came from.
 
 - Assembly: official **NASM** manual source (`netwide-assembler/nasm`, BSD-2-Clause)
 - Backend: D1 (SQLite **FTS5**, external-content table) + Worker with a daily maintenance cron (public at `editio-api.editio.workers.dev`, `workers_dev = true`, `preview_urls = false`) — no AI Search, zero vector cost
-- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (the `dots.net.tr` zone's account). Static `catalog.json`/`stats.json` + immutable per-library packs (`packs/<10hex>.gz`, 127 packs ~46 MB; one pack per library — retained older versions ride inside the same pack as `versions[]`, so the WAF allowlist stays one file per library). Cache Rules: catalog 1 hour, packs 1 year. Upload writes the catalog with `max-age=3600`, but the `dots.net.tr` zone's Browser Cache TTL setting (8 hours) raises the browser-facing header to `max-age=28800`; the skill uses its own 1-hour TTL so it is unaffected, while the browser demo may see the catalog up to 8 hours stale. WAF allowlist (`scripts/cdn-guard.mjs`, updated by `upload-cdn.sh` before the catalog on every publish): on the CDN host only query-less `GET` plus `/catalog.json`, `/stats.json` and pack paths from the new/live catalog pass; HEAD, query strings and unknown paths get 403 — they cannot bypass the cache and generate R2 Class B charges. The Free plan has no regex and the rule expression is capped at 4096 characters, so pack names are short hashes (fits ~170 packs, warns at 85%). `MIVO_CF_API_TOKEN` needs Zone WAF Edit permission; the client catalog cache is also 1 hour (aligned with the daily rebuild). CORS: a `dots.net.tr` response-header rule adds `Access-Control-Allow-Origin: *` to the CDN host (the site demo reads from the browser). The skill (`editio_search.py`) searches client-side; Worker/D1 are not in the skill's read path — the skill has no API fallback by design (the public API serves HTTP/MCP clients; a rejected Worker request is still billed, 200s are edge-cached). Publish ends with a best-effort cache purge (`scripts/upload-cdn.sh`); without the Zone Cache Purge permission the new catalog becomes visible within the 1h edge TTL. Refresh: automatic in the daily workflow (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), or manually with the same commands
+- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (the `dots.net.tr` zone's account). Static `catalog.json`/`stats.json` + immutable per-library packs (`packs/<10hex>.gz`, 135 packs ~59 MB; one pack per library — retained older versions ride inside the same pack as `versions[]`, so the WAF allowlist stays one file per library). Cache Rules: catalog 1 hour, packs 1 year. Upload writes the catalog with `max-age=3600`, but the `dots.net.tr` zone's Browser Cache TTL setting (8 hours) raises the browser-facing header to `max-age=28800`; the skill uses its own 1-hour TTL so it is unaffected, while the browser demo may see the catalog up to 8 hours stale. WAF allowlist (`scripts/cdn-guard.mjs`, updated by `upload-cdn.sh` before the catalog on every publish): on the CDN host only query-less `GET` plus `/catalog.json`, `/stats.json` and pack paths from the new/live catalog pass; HEAD, query strings and unknown paths get 403 — they cannot bypass the cache and generate R2 Class B charges. The Free plan has no regex and the rule expression is capped at 4096 characters, so pack names are short hashes (fits ~170 packs, warns at 85%). `MIVO_CF_API_TOKEN` needs Zone WAF Edit permission; the client catalog cache is also 1 hour (aligned with the daily rebuild). CORS: a `dots.net.tr` response-header rule adds `Access-Control-Allow-Origin: *` to the CDN host (the site demo reads from the browser). The skill (`editio_search.py`) searches client-side; Worker/D1 are not in the skill's read path — the skill has no API fallback by design (the public API serves HTTP/MCP clients; a rejected Worker request is still billed, 200s are edge-cached). Publish ends with a best-effort cache purge (`scripts/upload-cdn.sh`); without the Zone Cache Purge permission the new catalog becomes visible within the 1h edge TTL. Refresh: automatic in the daily workflow (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), or manually with the same commands
 
 ```
 GitHub docs repos
@@ -196,7 +196,7 @@ user (see `cli/skills/editio/SKILL.md`).
 Re-publish rule: a ref producing zero chunks is never published; the previous
 index is kept and the run fails.
 
-- `docs-sources.json` → 127 records, all 127 indexed in the CDN catalog (incl. `/cloudflare/d1`, `/cloudflare/kv`, `/cloudflare/r2`): `repo`, `docsPath`, `include` globs, license, `versionSource`. Six records are web crawls instead of git trees (`/golang/std` from pkg.go.dev, `/docs.rs/*` rustdoc for tokio/axum/serde/actix-web/sqlx — see `ingest/src/crawl.mjs`).
+- `docs-sources.json` → 135 records, all 135 indexed in the CDN catalog (incl. `/cloudflare/d1`, `/cloudflare/kv`, `/cloudflare/r2`): `repo`, `docsPath`, `include` globs, license, `versionSource`. Six records are web crawls instead of git trees (`/golang/std` from pkg.go.dev, `/docs.rs/*` rustdoc for tokio/axum/serde/actix-web/sqlx — see `ingest/src/crawl.mjs`).
 - `versionSource`: npm, pypi, crates, nuget, maven, packagist, rubygems, github-tags, static.
 - Parse: Markdown/MDX, reStructuredText, AsciiDoc, DocBook (XML/SGML), Texinfo, POD, RDoc, NASM (`.src`), **HTML (TypeDoc/three.js)**, **Apple DocC JSON**.
 - Chunk = heading section; **a code block is never split**; `heading_path` is stored in the index as a breadcrumb.
@@ -392,7 +392,7 @@ cd worker && npx wrangler deploy   # public API on workers.dev + daily cron
 
 ```
 schema.sql              D1 schema + FTS5 + triggers
-docs-sources.json       127-source catalog (all 127 indexed in the CDN; 6 are web crawls)
+docs-sources.json       135-source catalog (all 135 indexed in the CDN; 6 are web crawls)
 .github/workflows/ingest.yml  daily changed-only refresh (secrets required)
 worker/src/index.ts     API (routing, FTS, rerank, normalization, version resolution, cache, append ingest, cron maintenance)
 ingest/src/             versions · source (sparse clone + ref resolution) · docc · crawl (pkg.go.dev/docs.rs) · parse · push · run · check-stale · merge-catalog · eval
@@ -440,7 +440,7 @@ scripts/d1-maintenance.sql        post-quota D1 maintenance (the cron runs the s
 - **The eval set covers the old 21 queries**: queries for the 52 new sources
   have not yet been added to `probe.mjs` / `eval.mjs`; sample API questions
   from those libraries should be added for ranking regression coverage.
-- The CDN catalog has 127 libraries / 130 versions; all 127
+- The CDN catalog has 135 libraries / 141 versions; all 135
   `docs-sources.json` records are indexed (2026-12-11 round). Libraries
   outside the catalog are not indexed: `resolve` then returns
   `indexed: false` plus registry suggestions (npm/crates.io/PyPI homepage +
