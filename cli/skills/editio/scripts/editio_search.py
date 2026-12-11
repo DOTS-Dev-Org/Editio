@@ -5,8 +5,8 @@ The catalog and per-library packs are static files behind Cloudflare zone
 cache, so resolving/searching costs no Worker or D1 invocation. Packs are
 immutable (version in the filename) and cached under ~/.editio/cdn/ forever;
 the catalog is refreshed hourly (and immediately on a miss). The CDN is the
-primary data source — a public HTTP API also exists (see README), but this
-script deliberately stays CDN-only so local use costs no D1 reads; a CDN
+primary data source, and this script deliberately stays CDN-only so local
+use costs no D1 reads; a CDN
 failure is a hard error and the agent falls back to official docs.
 Packs may carry several indexed versions per library (`versions[]`);
 `docs --version` selects among them with the same exact/minor/major/latest

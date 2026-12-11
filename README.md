@@ -19,7 +19,7 @@ The name is Latin *editio* (printing/edition): every response carries which
 edition it came from.
 
 - Landing page: <https://editio.dots.net.tr>
-- Public API: <https://editio-api.editio.workers.dev> (`/v1/search`, `/v1/docs`, `/v1/versions`, `/v1/libraries`, `/v1/stats`); the skill reads static CDN packs instead (zero D1 reads) and 200 API responses are edge-cached for a day. Ingest writes to D1 directly over the Cloudflare REST API.
+- No public API (permanent rule, never reopen: every public Worker request is billed even when rejected; the Worker runs only its daily cron). The skill reads static CDN packs (zero D1 reads); ingest writes to D1 directly over the Cloudflare REST API. Local Worker dev only: `cd worker && npx wrangler dev`.
 - Contact / support: <supporteditio@dots.net.tr>
 - Scope: **135-library** catalog; including Rust/Go, frontend (Tailwind, shadcn/ui, Radix, TanStack Router, Redux Toolkit, Motion, Three.js, R3F, Zod), AI/ML (LangChain, LangGraph, LlamaIndex, OpenAI/Anthropic/Google SDK, MCP, Ollama, vLLM, llama.cpp, Transformers, Diffusers, Docling, Unstructured, PyMuPDF), mobile/desktop (SwiftUI, SwiftData, Jetpack Compose, Expo, Tauri, Avalonia), backend/infrastructure (tRPC, Auth.js, Clerk, Better Auth, Stripe, Cloudflare Workers, Hono, Docker Compose, Kubernetes, Supabase, SQLAlchemy, Alembic, Mongoose, Firebase) and media (LiveKit Agents, Deepgram, ElevenLabs, FFmpeg)
 - Index: **135 libraries · 141 versions · ~193K sections · ~161 MB** — all in D1 in the `editio` account. Live status: <https://editiocdn.dots.net.tr/stats.json>. Daily refresh: GitHub Actions `refresh-index` (see "Daily refresh").
@@ -30,8 +30,8 @@ edition it came from.
 <summary><strong>Architecture, backend & CDN details</strong></summary>
 
 - Assembly: official **NASM** manual source (`netwide-assembler/nasm`, BSD-2-Clause)
-- Backend: D1 (SQLite **FTS5**, external-content table) + Worker with a daily maintenance cron (public at `editio-api.editio.workers.dev`, `workers_dev = true`, `preview_urls = false`) — no AI Search, zero vector cost
-- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (the `dots.net.tr` zone's account). Static `catalog.json`/`stats.json` + immutable per-library packs (`packs/<10hex>.gz`, 135 packs ~59 MB; one pack per library — retained older versions ride inside the same pack as `versions[]`, so the WAF allowlist stays one file per library). Cache Rules: catalog 1 hour, packs 1 year. Upload writes the catalog with `max-age=3600`, but the `dots.net.tr` zone's Browser Cache TTL setting (8 hours) raises the browser-facing header to `max-age=28800`; the skill uses its own 1-hour TTL so it is unaffected, while the browser demo may see the catalog up to 8 hours stale. WAF allowlist (`scripts/cdn-guard.mjs`, updated by `upload-cdn.sh` before the catalog on every publish): on the CDN host only query-less `GET` plus `/catalog.json`, `/stats.json` and pack paths from the new/live catalog pass; HEAD, query strings and unknown paths get 403 — they cannot bypass the cache and generate R2 Class B charges. The Free plan has no regex and the rule expression is capped at 4096 characters, so pack names are short hashes (fits ~170 packs, warns at 85%). `MIVO_CF_API_TOKEN` needs Zone WAF Edit permission; the client catalog cache is also 1 hour (aligned with the daily rebuild). CORS: a `dots.net.tr` response-header rule adds `Access-Control-Allow-Origin: *` to the CDN host (the site demo reads from the browser). The skill (`editio_search.py`) searches client-side; Worker/D1 are not in the skill's read path — the skill has no API fallback by design (the public API serves HTTP/MCP clients; a rejected Worker request is still billed, 200s are edge-cached). Publish ends with a best-effort cache purge (`scripts/upload-cdn.sh`); without the Zone Cache Purge permission the new catalog becomes visible within the 1h edge TTL. Refresh: automatic in the daily workflow (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), or manually with the same commands
+- Backend: D1 (SQLite **FTS5**, external-content table) + Worker with a daily maintenance cron (no public URL, `workers_dev = false`, `preview_urls = false`) — no AI Search, zero vector cost
+- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (the `dots.net.tr` zone's account). Static `catalog.json`/`stats.json` + immutable per-library packs (`packs/<10hex>.gz`, 135 packs ~59 MB; one pack per library — retained older versions ride inside the same pack as `versions[]`, so the WAF allowlist stays one file per library). Cache Rules: catalog 1 hour, packs 1 year. Upload writes the catalog with `max-age=3600`, but the `dots.net.tr` zone's Browser Cache TTL setting (8 hours) raises the browser-facing header to `max-age=28800`; the skill uses its own 1-hour TTL so it is unaffected, while the browser demo may see the catalog up to 8 hours stale. WAF allowlist (`scripts/cdn-guard.mjs`, updated by `upload-cdn.sh` before the catalog on every publish): on the CDN host only query-less `GET` plus `/catalog.json`, `/stats.json` and pack paths from the new/live catalog pass; HEAD, query strings and unknown paths get 403 — they cannot bypass the cache and generate R2 Class B charges. The Free plan has no regex and the rule expression is capped at 4096 characters, so pack names are short hashes (fits ~170 packs, warns at 85%). `MIVO_CF_API_TOKEN` needs Zone WAF Edit permission; the client catalog cache is also 1 hour (aligned with the daily rebuild). CORS: a `dots.net.tr` response-header rule adds `Access-Control-Allow-Origin: *` to the CDN host (the site demo reads from the browser). The skill (`editio_search.py`) searches client-side; Worker/D1 are not in the skill's read path — the skill has no API fallback by design (a rejected public Worker request is still billed, hence no public URL). Publish ends with a best-effort cache purge (`scripts/upload-cdn.sh`); without the Zone Cache Purge permission the new catalog becomes visible within the 1h edge TTL. Refresh: automatic in the daily workflow (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), or manually with the same commands
 
 ```
 GitHub docs repos
@@ -65,7 +65,7 @@ editio setup                        # installs the skill + scripts for claude/op
 
 Sharing order: maintainer runs `npm publish` once → user runs
 `npm i -g ...` → `editio setup`. Data queries go through the installed
-skill's scripts, not the CLI; HTTP clients can use the public API instead.
+skill's scripts, not the CLI.
 
 Usage (skill scripts; the CLI makes no data queries — the old
 `library/docs/versions/search/stats` commands were removed):
@@ -81,11 +81,12 @@ then `docs`. Skill text: [`cli/skills/editio/SKILL.md`](cli/skills/editio/SKILL.
 
 ## Skill output
 
-Two surfaces, same version contract: the public HTTP API at
-<https://editio-api.editio.workers.dev> (`/v1/*`, full section shape below)
-and the skill's `editio_search.py resolve|docs|versions`, which searches CDN
-packs locally and returns a leaner section shape (`title`/`anchor`/`url`/
-`content`/`truncated` plus a shared `url_base`). The skill deliberately has
+There is no public HTTP API (permanent rule: the Worker's public address
+stays closed). The same JSON shape is produced by `editio_search.py
+resolve|docs|versions`, which searches CDN packs locally and returns a
+leaner section shape (`title`/`anchor`/`url`/`content`/`truncated` plus a
+shared `url_base`); the Worker's `/v1/*` endpoints (full section shape
+below) run only locally via `wrangler dev`. The skill deliberately has
 no API fallback: CDN down is a hard error with official-docs fallback.
 
 The `docs` response always carries the version contract:
@@ -259,7 +260,7 @@ to `ready`; for new versions use the normal `--all` ingest.
 
 ## Quality measurement
 
-> Prerequisite: for `eval`/`probe`/`check-format`/`verify:new`, pass `--api https://editio-api.editio.workers.dev` (public API) or run `cd worker && npx wrangler dev` locally (scripts default to `http://localhost:8787`). `test-cdn-search.py` downloads from the live CDN, `sql-check.mjs` is local.
+> Prerequisite: for `eval`/`probe`/`check-format`/`verify:new`, run `cd worker && npx wrangler dev` locally (scripts default to `http://localhost:8787`; there is no public API). `test-cdn-search.py` downloads from the live CDN, `sql-check.mjs` is local.
 
 ```bash
 node ingest/src/eval.mjs       # 21 queries, top-K (loose: is the right page in the top ranks)
@@ -289,10 +290,9 @@ penalty, camelCase prefix matching (`"rest"*` → `@RestController`).
 
 ### Live verification
 
-Verification runs against the public API at
-<https://editio-api.editio.workers.dev> (`--api` flag) or against a local
-Worker at `http://localhost:8787` (`cd worker && npx wrangler dev`, remote D1
-binding; scripts default to the local server):
+Verification runs against a local Worker at `http://localhost:8787`
+(`cd worker && npx wrangler dev`, remote D1 binding; scripts default to
+the local server — there is no public API):
 
 ```bash
 npm run verify:new   # 54/54 ok — sample query + quality per new library
@@ -354,12 +354,12 @@ licensing are not indexed.
 ```bash
 export CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=...   # editio account
 npx wrangler d1 execute DB -c worker/wrangler.toml --remote --file=./schema.sql   # first setup
-cd worker && npx wrangler deploy   # public API on workers.dev + daily cron
+cd worker && npx wrangler deploy   # worker (closed; daily cron only, no public URL)
 ```
 
 - Account: `EDITIO_CF_ACCOUNT_ID`.
 - D1: `editio` → `1f3a7fb8-7c3a-4d15-bc98-c18675f1133b` (commands run via the `DB` binding + `database_id`)
-- Worker: `editio-api` — public API at <https://editio-api.editio.workers.dev> (`workers_dev = true`, `preview_urls = false`) plus the `7 0 * * *` cron. Dev scripts (`eval`, `probe`, `check-format`, `verify:new`) accept `--api <url>`; without it they target a local `cd worker && npx wrangler dev` (remote D1 binding) at `http://localhost:8787`.
+- Worker: `editio-api` — no public URL (`workers_dev = false`, `preview_urls = false`, permanent rule) plus the `7 0 * * *` cron. Dev scripts (`eval`, `probe`, `check-format`, `verify:new`) accept `--api <url>`; without it they target a local `cd worker && npx wrangler dev` (remote D1 binding) at `http://localhost:8787`.
 - CDN refresh (after ingest):
 
   ```bash

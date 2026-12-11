@@ -17,7 +17,7 @@ kullanıcıya (CLI yalnızca kurulum aracıdır), indeks ve arama arka planda
 Adı Latince *editio* (basım/edisyon): her yanıt hangi edisyondan geldiğini taşır.
 
 - Tanıtım sayfası: <https://editio.dots.net.tr>
-- Public API: <https://editio-api.editio.workers.dev> (`/v1/search`, `/v1/docs`, `/v1/versions`, `/v1/libraries`, `/v1/stats`); skill statik CDN paketlerini okur (sıfır D1 okuması), API 200 yanıtları bir gün edge-cache'lenir. Ingest D1'e Cloudflare REST API ile doğrudan yazar.
+- Public API yok (kalıcı kural, bir daha açılmayacak: her public Worker isteği reddedilse bile ücretli; Worker yalnızca günlük cron çalıştırır). Skill statik CDN paketlerini okur (sıfır D1 okuması); ingest D1'e doğrudan Cloudflare REST API ile yazar. Yerel Worker geliştirme yalnızca: `cd worker && npx wrangler dev`.
 - İletişim / destek: <supporteditio@dots.net.tr>
 - Kapsam: **135 kütüphane** kataloğu; Rust/Go, frontend (Tailwind, shadcn/ui, Radix, TanStack Router, Redux Toolkit, Motion, Three.js, R3F, Zod), AI/ML (LangChain, LangGraph, LlamaIndex, OpenAI/Anthropic/Google SDK, MCP, Ollama, vLLM, llama.cpp, Transformers, Diffusers, Docling, Unstructured, PyMuPDF), mobil/masaüstü (SwiftUI, SwiftData, Jetpack Compose, Expo, Tauri, Avalonia), backend/altyapı (tRPC, Auth.js, Clerk, Better Auth, Stripe, Cloudflare Workers, Hono, Docker Compose, Kubernetes, Supabase, SQLAlchemy, Alembic, Mongoose, Firebase) ve medya (LiveKit Agents, Deepgram, ElevenLabs, FFmpeg) dahil
 - İndeks: **135 kütüphane · 141 sürüm · ~193K section · ~161 MB** — tamamı `editio` hesabındaki D1'de. Canlı durum: <https://editiocdn.dots.net.tr/stats.json>. Günlük tazeleme: GitHub Actions `refresh-index` (bkz. "Günlük tazeleme").
@@ -28,8 +28,8 @@ Adı Latince *editio* (basım/edisyon): her yanıt hangi edisyondan geldiğini t
 <summary><strong>Mimari, backend ve CDN detayları</strong></summary>
 
 - Assembly: resmî **NASM** manual kaynağı (`netwide-assembler/nasm`, BSD-2-Clause)
-- Backend: D1 (SQLite **FTS5**, harici içerik tablosu) + günlük bakım cron'lu Worker (public: `editio-api.editio.workers.dev`, `workers_dev = true`, `preview_urls = false`) — AI Search yok, sıfır vektör maliyeti
-- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (`dots.net.tr` zone'unun hesabı). Statik `catalog.json`/`stats.json` + kütüphane başına immutable paketler (`packs/<10hex>.gz`, 135 paket ~59 MB; kütüphane başına tek paket — tutulan eski sürümler aynı paketin içinde `versions[]` olarak taşınır, WAF allowlist kütüphane başına tek dosya kalır). Cache Rules: katalog 1 saat, paketler 1 yıl. Upload katalogu `max-age=3600` ile yazar, ama `dots.net.tr` zone'unun Browser Cache TTL ayarı (8 saat) tarayıcıya giden başlığı `max-age=28800`'e yükseltir; skill kendi 1 saatlik TTL'ini kullandığı için etkilenmez, tarayıcı demosu kataloğu 8 saate kadar eski görebilir. WAF allowlist (`scripts/cdn-guard.mjs`, `upload-cdn.sh` her publish'te katalogdan önce günceller): CDN host'unda yalnızca query'siz `GET` + `/catalog.json`, `/stats.json` ve yeni/canlı katalogdaki paket yolları geçer; HEAD, query string ve bilinmeyen path 403 — cache'i atlayıp R2 Class B faturası üretemezler. Free planda regex yok ve kural ifadesi 4096 karakterle sınırlı, bu yüzden paket adları kısa hash (~170 pakete kadar sığar, %85'te uyarı). `MIVO_CF_API_TOKEN` Zone WAF Edit yetkisi ister; istemci katalog cache'i de 1 saat (günlük yeniden build ile uyumlu). CORS: `dots.net.tr` response header kuralı CDN host'una `Access-Control-Allow-Origin: *` ekler (site demosu tarayıcıdan okur). Skill (`editio_search.py`) aramayı istemcide yapar; Worker/D1 skill'in okuma yolunda değildir — skill'de API fallback tasarımı gereği yoktur (public API HTTP/MCP istemcilerine hizmet eder; reddedilen Worker isteği yine ücretlidir, 200'ler edge-cache'lenir). Publish best-effort cache purge ile biter (`scripts/upload-cdn.sh`); Zone Cache Purge yetkisi yoksa yeni katalog 1 saatlik edge TTL içinde görünür olur. Yenileme: günlük workflow'da otomatik (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), manuel de aynı komutlarla
+- Backend: D1 (SQLite **FTS5**, harici içerik tablosu) + günlük bakım cron'lu Worker (public URL yok, `workers_dev = false`, `preview_urls = false`) — AI Search yok, sıfır vektör maliyeti
+- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (`dots.net.tr` zone'unun hesabı). Statik `catalog.json`/`stats.json` + kütüphane başına immutable paketler (`packs/<10hex>.gz`, 135 paket ~59 MB; kütüphane başına tek paket — tutulan eski sürümler aynı paketin içinde `versions[]` olarak taşınır, WAF allowlist kütüphane başına tek dosya kalır). Cache Rules: katalog 1 saat, paketler 1 yıl. Upload katalogu `max-age=3600` ile yazar, ama `dots.net.tr` zone'unun Browser Cache TTL ayarı (8 saat) tarayıcıya giden başlığı `max-age=28800`'e yükseltir; skill kendi 1 saatlik TTL'ini kullandığı için etkilenmez, tarayıcı demosu kataloğu 8 saate kadar eski görebilir. WAF allowlist (`scripts/cdn-guard.mjs`, `upload-cdn.sh` her publish'te katalogdan önce günceller): CDN host'unda yalnızca query'siz `GET` + `/catalog.json`, `/stats.json` ve yeni/canlı katalogdaki paket yolları geçer; HEAD, query string ve bilinmeyen path 403 — cache'i atlayıp R2 Class B faturası üretemezler. Free planda regex yok ve kural ifadesi 4096 karakterle sınırlı, bu yüzden paket adları kısa hash (~170 pakete kadar sığar, %85'te uyarı). `MIVO_CF_API_TOKEN` Zone WAF Edit yetkisi ister; istemci katalog cache'i de 1 saat (günlük yeniden build ile uyumlu). CORS: `dots.net.tr` response header kuralı CDN host'una `Access-Control-Allow-Origin: *` ekler (site demosu tarayıcıdan okur). Skill (`editio_search.py`) aramayı istemcide yapar; Worker/D1 skill'in okuma yolunda değildir — skill'de API fallback tasarımı gereği yoktur (reddedilen public Worker isteği yine ücretlidir — bu yüzden public URL yok). Publish best-effort cache purge ile biter (`scripts/upload-cdn.sh`); Zone Cache Purge yetkisi yoksa yeni katalog 1 saatlik edge TTL içinde görünür olur. Yenileme: günlük workflow'da otomatik (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), manuel de aynı komutlarla
 
 ```
 GitHub docs repos
@@ -62,7 +62,7 @@ editio setup                        # skill'i + scriptleri claude/opencode/curso
 
 Paylaşım sırası: bakıcı bir kez `npm publish` yapar → kullanıcı
 `npm i -g ...` → `editio setup`. Veri sorguları CLI'dan değil, kurulan skill'in
-scriptlerinden gider; HTTP istemcileri public API'yi kullanabilir.
+scriptlerinden gider.
 
 Kullanım (skill scriptleri; CLI veri sorgusu yapmaz — eski `library/docs/versions/search/stats` komutları kaldırıldı):
 
@@ -77,11 +77,12 @@ python3 ~/.claude/skills/editio/scripts/editio_search.py versions "/vercel/next.
 
 ## Skill çıktısı
 
-İki yüzey, aynı sürüm sözleşmesi: public HTTP API
-<https://editio-api.editio.workers.dev> (`/v1/*`, aşağıdaki tam bölüm şekli) ve
-skill'in `editio_search.py resolve|docs|versions` komutları (CDN paketlerinde
-lokal arama, daha yalın bölüm şekli: `title`/`anchor`/`url`/`content`/
-`truncated` + ortak `url_base`). Skill'de API fallback tasarımı gereği yoktur:
+Public HTTP API yok (kalıcı kural: Worker'ın public adresi kapalı kalır).
+Aynı JSON şekli, CDN paketlerinde lokal arama yapan `editio_search.py
+resolve|docs|versions` ile üretilir (daha yalın bölüm şekli:
+`title`/`anchor`/`url`/`content`/`truncated` + ortak `url_base`);
+Worker'ın `/v1/*` uçları (aşağıdaki tam bölüm şekli) yalnızca yerel
+`wrangler dev` ile koşar. Skill'de API fallback tasarımı gereği yoktur:
 CDN kapalıysa hata verilir, ajan resmî dokümana düşer.
 
 `docs` yanıtı sürüm sözleşmesini her zaman taşır:
@@ -250,7 +251,7 @@ kontrol edildi. Stripe Node sürümü `pending` kaldıysa
 
 ## Kalite ölçümü
 
-> Önkoşul: `eval`/`probe`/`check-format`/`verify:new` için `--api https://editio-api.editio.workers.dev` geç (public API) veya `cd worker && npx wrangler dev` çalıştır (scriptler varsayılanı `http://localhost:8787`). `test-cdn-search.py` canlı CDN'den indirir, `sql-check.mjs` yereldir.
+> Önkoşul: `eval`/`probe`/`check-format`/`verify:new` için `cd worker && npx wrangler dev` çalıştır (scriptler varsayılanı `http://localhost:8787`; public API yok). `test-cdn-search.py` canlı CDN'den indirir, `sql-check.mjs` yereldir.
 
 ```bash
 node ingest/src/eval.mjs       # 21 sorgu, top-K (gevşek: doğru sayfa üst sıralarda mı)
@@ -280,7 +281,7 @@ camelCase prefix eşleşmesi (`"rest"*` → `@RestController`).
 
 ### Canlı doğrulama
 
-Doğrulama public API'ye karşı (`--api https://editio-api.editio.workers.dev`) veya yerel Worker'a karşı yapılır (`cd worker && npx wrangler dev`, remote D1 binding, `http://localhost:8787`; script varsayılanı budur):
+Doğrulama yerel Worker'a karşı yapılır (`cd worker && npx wrangler dev`, remote D1 binding, `http://localhost:8787`; script varsayılanı budur; public API yok):
 
 ```bash
 npm run verify:new   # 54/54 ok — her yeni kütüphane için örnek sorgu + quality
@@ -340,12 +341,12 @@ Her yanıt `license` + `source_url` döndürür. Lisansı belirsiz kaynak indeks
 ```bash
 export CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=...   # editio hesabı
 npx wrangler d1 execute DB -c worker/wrangler.toml --remote --file=./schema.sql   # ilk kurulum
-cd worker && npx wrangler deploy   # workers.dev public API + günlük cron
+cd worker && npx wrangler deploy   # Worker (kapalı; yalnızca günlük cron, public URL yok)
 ```
 
 - Hesap: `EDITIO_CF_ACCOUNT_ID`.
 - D1: `editio` → `1f3a7fb8-7c3a-4d15-bc98-c18675f1133b` (komutlar `DB` binding'i + `database_id` ile çalışır)
-- Worker: `editio-api` — public API <https://editio-api.editio.workers.dev> (`workers_dev = true`, `preview_urls = false`) + `7 0 * * *` cron'u. Dev scriptleri (`eval`, `probe`, `check-format`, `verify:new`) `--api <url>` kabul eder; yoksa yerel `cd worker && npx wrangler dev` (remote D1 binding) `http://localhost:8787` kullanılır.
+- Worker: `editio-api` — public URL yok (`workers_dev = false`, `preview_urls = false`, kalıcı kural) + `7 0 * * *` cron'u. Dev scriptleri (`eval`, `probe`, `check-format`, `verify:new`) `--api <url>` kabul eder; yoksa yerel `cd worker && npx wrangler dev` (remote D1 binding) `http://localhost:8787` kullanılır.
 - CDN yenileme (ingest sonrası):
 
   ```bash

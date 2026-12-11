@@ -1,12 +1,13 @@
 name = "editio-api"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
-# Public read API on workers.dev (/v1/search|docs|versions|libraries|stats)
-# for HTTP/MCP clients without a local skill install; 200s are edge-cached
-# for a day (src/index.ts json()), bounding D1 read quota use. The skill
-# searches static CDN packs instead (zero D1 reads). Ingest writes D1 over
-# the Cloudflare REST API (ingest/src/d1.mjs). Local dev: `npx wrangler dev`.
-workers_dev = true
+# KALICI KURAL (2026-12-11 kullanıcı kararı): public API bir daha
+# açılmayacak. workers_dev/preview_urls her zaman false — public Worker
+# isteği reddedilse bile ücretli. Worker yalnızca günlük cron (D1 bakım)
+# çalıştırır; /v1/* yalnızca yerel `npx wrangler dev` (remote D1) ile koşar.
+# Kullanıcılar statik CDN pack'lerini okur (sıfır D1 okuması); ingest D1'e
+# Cloudflare REST API ile yazar (ingest/src/d1.mjs). Deploy public URL açmaz.
+workers_dev = false
 preview_urls = false
 
 [observability]

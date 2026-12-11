@@ -11,7 +11,7 @@ const argOf = (n, d) => {
   return i === -1 ? d : argv[i + 1];
 };
 // Default API = local `cd worker && npx wrangler dev` (remote D1 binding);
-// pass --api https://editio-api.editio.workers.dev for the public API.
+// pass --api http://localhost:8787 for a local wrangler dev (public API yok).
 const API = argOf("api", process.env.EDITIO_API || "http://localhost:8787");
 const PER = Number(argOf("n", 6));
 

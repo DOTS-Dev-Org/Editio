@@ -5,7 +5,7 @@ description: Version-aware library/framework docs (API, config, migration, error
 
 # editio
 
-Library specifics come from the indexed CDN packs only, never from memory. A library may carry several indexed versions (newest per major, bounded retention); if `served_version` starts with `snapshot-`, say so (with `indexed_at`), never present it as a release. A public HTTP API exists for clients without this skill (`https://editio-api.editio.workers.dev/v1/...`), but this skill always uses the local script.
+Library specifics come from the indexed CDN packs only, never from memory. A library may carry several indexed versions (newest per major, bounded retention); if `served_version` starts with `snapshot-`, say so (with `indexed_at`), never present it as a release. This skill always uses the local script.
 
 Python: `python3` on macOS/Linux, `python` on Windows — probe once with `--version`, reuse the working one. `<skill-dir>` = this file's folder. Queries: short English keywords (API name + intent), strip `'` from query text; non-English queries return `quality: none`.
 
