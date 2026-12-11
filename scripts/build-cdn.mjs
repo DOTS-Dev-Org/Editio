@@ -7,9 +7,7 @@
  *   stats.json            index size (replaces the /v1/stats full scan)
  *   packs/<slug>--<version>.json.gz   per-library sections (raw content)
  *
- * Auth: run from a shell that sourced the Cloudflare multi-account bootstrap
- * and exported the editio token, e.g.
- *   source /Volumes/HIKVISION/Projects/SKILLS/Cloudflare/cloudflare-multi-account.zsh
+ * Auth: export the editio account's Cloudflare credentials, e.g.
  *   export CLOUDFLARE_API_TOKEN=$EDITIO_CF_API_TOKEN CLOUDFLARE_ACCOUNT_ID=$EDITIO_CF_ACCOUNT_ID
  *   node scripts/build-cdn.mjs [--out DIR] [--force] [--seed-from-cdn]
  * Existing pack files are skipped unless --force (resumable).

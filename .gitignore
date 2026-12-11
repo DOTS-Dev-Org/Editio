@@ -8,3 +8,4 @@ worker/.dev.vars
 __pycache__/
 *.pyc
 cdn-dist/
+.claude/

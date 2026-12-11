@@ -13,7 +13,7 @@ Adı Latince *editio* (basım/edisyon): her yanıt hangi edisyondan geldiğini t
 - İndeks: **118 kütüphane · ~130K section · ~129 MB** — tamamı `editio` hesabındaki D1'de. Canlı durum: <https://editiocdn.dots.net.tr/stats.json>. Günlük tazeleme: GitHub Actions `refresh-index` (bkz. "Günlük tazeleme").
 - Assembly: resmî **NASM** manual kaynağı (`netwide-assembler/nasm`, BSD-2-Clause)
 - Backend: D1 (SQLite **FTS5**, harici içerik tablosu) + günlük bakım cron'lu Worker (public URL yok, `workers_dev = false`, `preview_urls = false`) — AI Search yok, sıfır vektör maliyeti
-- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (Dotsyazilim/Mivo hesabı, `dots.net.tr` zone'u). Statik `catalog.json`/`stats.json` + kütüphane başına immutable paketler (`packs/<10hex>.gz`, 118 paket ~39 MB). Cache Rules: katalog 1 saat, paketler 1 yıl. WAF allowlist (`scripts/cdn-guard.mjs`, `upload-cdn.sh` her publish'te katalogdan önce günceller): CDN host'unda yalnızca query'siz `GET` + `/catalog.json`, `/stats.json` ve yeni/canlı katalogdaki paket yolları geçer; HEAD, query string ve bilinmeyen path 403 — cache'i atlayıp R2 Class B faturası üretemezler. Free planda regex yok ve kural ifadesi 4096 karakterle sınırlı, bu yüzden paket adları kısa hash (~170 pakete kadar sığar, %85'te uyarı). `MIVO_CF_API_TOKEN` Zone WAF Edit yetkisi ister; istemci katalog cache'i de 1 saat (günlük yeniden build ile uyumlu). CORS: `dots.net.tr` response header kuralı CDN host'una `Access-Control-Allow-Origin: *` ekler (site demosu tarayıcıdan okur). Skill (`editio_search.py`) aramayı istemcide yapar; Worker/D1 okuma yolunda yoktur ve API fallback'i yoktur (public Worker isteği reddedilse bile ücretlidir). Yenileme: günlük workflow'da otomatik (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), manuel de aynı komutlarla
+- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (`dots.net.tr` zone'unun hesabı). Statik `catalog.json`/`stats.json` + kütüphane başına immutable paketler (`packs/<10hex>.gz`, 118 paket ~39 MB). Cache Rules: katalog 1 saat, paketler 1 yıl. WAF allowlist (`scripts/cdn-guard.mjs`, `upload-cdn.sh` her publish'te katalogdan önce günceller): CDN host'unda yalnızca query'siz `GET` + `/catalog.json`, `/stats.json` ve yeni/canlı katalogdaki paket yolları geçer; HEAD, query string ve bilinmeyen path 403 — cache'i atlayıp R2 Class B faturası üretemezler. Free planda regex yok ve kural ifadesi 4096 karakterle sınırlı, bu yüzden paket adları kısa hash (~170 pakete kadar sığar, %85'te uyarı). `MIVO_CF_API_TOKEN` Zone WAF Edit yetkisi ister; istemci katalog cache'i de 1 saat (günlük yeniden build ile uyumlu). CORS: `dots.net.tr` response header kuralı CDN host'una `Access-Control-Allow-Origin: *` ekler (site demosu tarayıcıdan okur). Skill (`editio_search.py`) aramayı istemcide yapar; Worker/D1 okuma yolunda yoktur ve API fallback'i yoktur (public Worker isteği reddedilse bile ücretlidir). Yenileme: günlük workflow'da otomatik (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), manuel de aynı komutlarla
 - İstemci: `SKILL.md` + `scripts/editio_search.py` (CDN paketleri, lokal arama); `editio` CLI yalnızca kurulum (`setup`/`config`) içindir, veri sorgusu yapmaz
 - Kalite: 21 soruluk eval → **top-1 %100, top-5 %100**
 
@@ -154,7 +154,7 @@ israftır. Önceki günkü başarısız publish, Pazartesi 04:23 UTC'deki haftal
 self-heal koşusunda (veya manuel `workflow_dispatch` ile) kendini iyileştirir. Gerekli ek secret'lar (yerel multi-account bootstrap'taki
 değerlerle aynı isimler): `EDITIO_CF_API_TOKEN` / `EDITIO_CF_ACCOUNT_ID`
 (editio hesabı, D1 okuma) ve `MIVO_CF_API_TOKEN` / `MIVO_CF_ACCOUNT_ID`
-(Mivo hesabı, R2 yazma). Secret'lar yoksa CDN adımları `::warning::` ile
+(CDN hesabı, R2 yazma + Zone WAF Edit). Secret'lar yoksa CDN adımları `::warning::` ile
 atlanır, ingest yine başarılı sayılır — CDN'in güncelliğini workflow
 logundan takip et.
 
@@ -300,37 +300,25 @@ Her yanıt `license` + `source_url` döndürür. Lisansı belirsiz kaynak indeks
 ## Deploy
 
 ```bash
-source ~/.config/dots-infra/cloudflare-multi-account.zsh
-wr-editio d1 execute DB -c worker/wrangler.toml --remote --file=./schema.sql   # ilk kurulum
-cd worker && wr-editio deploy   # public URL yok; yalnızca cron tetikleyicisi
+export CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=...   # editio hesabı
+npx wrangler d1 execute DB -c worker/wrangler.toml --remote --file=./schema.sql   # ilk kurulum
+cd worker && npx wrangler deploy   # public URL yok; yalnızca cron tetikleyicisi
 ```
 
-- Hesap: `EDITIO_CF_ACCOUNT_ID` (`wr-editio`).
+- Hesap: `EDITIO_CF_ACCOUNT_ID`.
 - D1: `editio` → `1f3a7fb8-7c3a-4d15-bc98-c18675f1133b` (komutlar `DB` binding'i + `database_id` ile çalışır)
 - Worker: `editio-api` — public adresi kapalı (`workers_dev = false`, `preview_urls = false`), yalnızca `7 0 * * *` cron'u. Dev scriptleri (`eval`, `probe`, `check-format`, `verify:new`) yerel `cd worker && npx wrangler dev` (remote D1 binding) üzerinde `http://localhost:8787` ile çalışır.
 - CDN yenileme (ingest sonrası):
 
   ```bash
-  source /Volumes/HIKVISION/Projects/SKILLS/Cloudflare/cloudflare-multi-account.zsh
   export CLOUDFLARE_API_TOKEN=$EDITIO_CF_API_TOKEN CLOUDFLARE_ACCOUNT_ID=$EDITIO_CF_ACCOUNT_ID
   node scripts/build-cdn.mjs && bash scripts/upload-cdn.sh   # upload scripti MIVO_CF_* env'ini eşler
   python3 scripts/test-cdn-search.py && python3 scripts/test-skill-fetch.py
   ```
 - Site: `editio_web` repo'su, Pages projesi `editio` (aynı hesap) →
-  <https://editio.dots.net.tr>. Özel alan adı CNAME'i `dots.net.tr` zone'unda
-  (o zone Mivo hesabında kalıyor), sertifika projede `active`.
-- Taşıma geçmişi: API ilk kez `wr-context7` hesabında `docs7-api` adıyla
-  yayınlanmıştı; 2026-11-27'de `wr-editio` hesabına taşındı. Eski worker
-  (<https://editio-api.dotsyazilim1.workers.dev>) hâlâ yayında eski snapshot'ı
-  sunuyor; hiçbir istemci oraya bakmıyor. Eski hesapta silinmeli
-  (`wr-context7 delete <worker-name>`, ad eski hesap worker listesinde) —
-  eski D1 yedeği durabilir.
-- Worker secret'ı `ADMIN_TOKEN` artık kullanılmıyor (admin uçları kaldırıldı); silinebilir: `wr-editio secret delete ADMIN_TOKEN`.
+  <https://editio.dots.net.tr>. Özel alan adı CNAME'i `dots.net.tr` zone'unda.
 - D1 ücretsiz planı **günlük 5M satır okuma + 100K satır yazma** kotasına sahiptir.
-  İndeks `editio` hesabına **tam olarak taşındı** (109/109 kütüphane, 581 alias,
-  131.003 chunk; `chunks` + `chunks_fts` sayıları, toplam içerik baytı ve
-  `versions.chunk_count` toplamı eski D1 ile birebir aynı). Yeni kütüphane
-  eklerken bu kotayı gözet.
+  Yeni kütüphane eklerken bu kotayı gözet.
   Kota dolduğunda okuma uçları `D1_ERROR` döner; 00:00 UTC'de sıfırlanır.
 - Kota sıfırlandıktan sonra bir kez çalıştır:
   `npx wrangler d1 execute DB -c worker/wrangler.toml --remote --file=scripts/d1-maintenance.sql`
