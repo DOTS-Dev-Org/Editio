@@ -1,5 +1,10 @@
 # editio — English quickstart
 
+<p align="center">
+  <a href="README.md#english"><img alt="English" src="https://img.shields.io/badge/EN-English-2ea44f?style=for-the-badge"></a>
+  <a href="README.md#turkce"><img alt="Türkçe" src="https://img.shields.io/badge/TR-T%C3%BCrk%C3%A7e-d73a49?style=for-the-badge"></a>
+</p>
+
 Version-aware documentation for AI agents. The agent states the version it
 runs against; editio returns sections from that version's indexed snapshot —
 it never silently serves `latest` as if it were the requested version.

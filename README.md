@@ -1,6 +1,38 @@
 # editio
 
-[English quickstart](README.en.md)
+<p align="center">
+  <a href="#english"><img alt="English" src="https://img.shields.io/badge/EN-English-2ea44f?style=for-the-badge"></a>
+  <a href="#turkce"><img alt="Türkçe" src="https://img.shields.io/badge/TR-T%C3%BCrk%C3%A7e-d73a49?style=for-the-badge"></a>
+</p>
+
+<a id="english"></a>
+
+## English
+
+Version-aware documentation for AI agents: the agent states the version it
+runs against, editio returns that version's indexed sections with their
+source — never silently serving `latest`. There is no public API; the skill
+script searches static CDN packs locally, the CLI only installs the skill.
+Full English quickstart: [README.en.md](README.en.md). Full operations docs
+are in [README.md](README.md) (Turkish section below).
+
+```bash
+npm pack && npm i -g ./editio-1.0.0.tgz   # repo is private, package not on npm yet
+editio setup                              # installs the skill for claude/opencode/cursor/agents
+
+python3 <skill-dir>/scripts/editio_search.py resolve "next.js"
+python3 <skill-dir>/scripts/editio_search.py docs "/vercel/next.js" "proxy middleware" --limit 5
+python3 <skill-dir>/scripts/editio_search.py versions "/vercel/next.js"
+```
+
+Rules: if `match` is not `exact` the agent must say which version was served;
+`quality: weak` means fall back to the official docs. Corpus is English —
+translate non-English intent into short English keywords. Details:
+[`cli/skills/editio/SKILL.md`](cli/skills/editio/SKILL.md).
+
+<a id="turkce"></a>
+
+## Türkçe
 
 Sürüm farkındalıklı doküman servisi: ajan çalıştırdığı sürümü söyler, editio o
 sürümün bölümlerini kaynağıyla döndürür — sessizce `latest` dönmez. Skill
