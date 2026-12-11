@@ -46,18 +46,36 @@ if (only) {
 
 // One D1 query for every library (not one request per library). A D1 failure
 // throws and fails the run loudly instead of marking everything stale.
-// ponytail: newest indexed_at wins; ingest keeps one version per library, so
-// this equals the old per-library "latest version" lookup.
+// Multi-version retention keeps older majors around, so "current" is the
+// highest semver (not the most recently backfilled row); snapshot-only
+// libraries fall back to the newest indexed_at. Keep the tiny parse/cmp in
+// sync with push.mjs selectRetainedVersions.
+function semverKey(v) {
+  const m = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(String(v).trim());
+  return m ? [Number(m[1]), Number(m[2] ?? 0), Number(m[3] ?? 0)] : null;
+}
 const rowsById = new Map();
 for (const r of await d1All(
   `SELECT library_id, version, major, status, chunk_count, indexed_at, source_commit
      FROM versions WHERE status='ready' ORDER BY indexed_at DESC`,
 )) {
-  if (!rowsById.has(r.library_id)) rowsById.set(r.library_id, r);
+  if (!rowsById.has(r.library_id)) rowsById.set(r.library_id, []);
+  rowsById.get(r.library_id).push(r);
+}
+for (const rows of rowsById.values()) {
+  const semver = rows.filter((r) => semverKey(r.version));
+  const current = semver.length
+    ? semver.sort((a, b) => {
+        const ka = semverKey(a.version);
+        const kb = semverKey(b.version);
+        return kb[0] - ka[0] || kb[1] - ka[1] || kb[2] - ka[2];
+      })[0]
+    : rows[0]; // ORDER BY indexed_at DESC above
+  rows.current = current;
 }
 
 async function indexedRow(src) {
-  return rowsById.get(src.id) ?? null;
+  return rowsById.get(src.id)?.current ?? null;
 }
 
 const indexedAtById = new Map();
@@ -73,6 +91,19 @@ async function staleReason(src) {
   if (src.docc) {
     const ageDays = (Date.now() - new Date(row.indexed_at).getTime()) / 86_400_000;
     return ageDays > MAX_AGE_DAYS ? `docc snapshot ${Math.floor(ageDays)}d old` : null;
+  }
+
+  if (src.crawl) {
+    if (src.crawl.type === "pkggo-std") {
+      // pkg.go.dev/std has no version pin: refresh the snapshot weekly.
+      const ageDays = (Date.now() - new Date(row.indexed_at).getTime()) / 86_400_000;
+      return ageDays > MAX_AGE_DAYS ? `pkg.go.dev/std snapshot ${Math.floor(ageDays)}d old` : null;
+    }
+    if (src.crawl.type === "docsrs") {
+      const ver = await resolveVersion(src.versionSource);
+      const latest = ver.version ?? "latest";
+      return row.version === latest ? null : `${row.version} -> ${latest}`;
+    }
   }
 
   const ver = await resolveVersion(src.versionSource);
