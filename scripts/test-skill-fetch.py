@@ -156,6 +156,124 @@ def main():
     check("corrupt fresh pack: distinct error, not cached",
           rc != 0 and "corrupt" in err and "CDN unreachable" not in err and not cache4.exists(), out + err)
     shutil.rmtree(home4, ignore_errors=True)
+
+    # Token bound: huge sections + --limit 9999 stay inside the char budget
+    # (editio_search.py clamps limit to 10; MAX_TOTAL_CHARS=7000, per-section 1400).
+    big_pack = gzip.compress(json.dumps({
+        "library_id": "/vercel/next.js", "version": "15.0.0",
+        "sections": [{"title": f"proxy {i}", "heading_path": "proxy", "page": "proxy.md",
+                      "anchor": f"proxy-{i}", "lang": "ts", "kind": "code",
+                      "content": "proxy handler " + "word " * 1500} for i in range(12)],
+    }).encode())
+    GoodHandler.PACK_BYTES = big_pack
+    catalog = json.loads(GoodHandler.CATALOG)
+    catalog["libraries"][0]["pack_sha256"] = hashlib.sha256(big_pack).hexdigest()
+    GoodHandler.CATALOG = json.dumps(catalog).encode()
+    home5 = tempfile.mkdtemp(prefix="editio-skill-test5-")
+    rc, out, err = run([py, str(SEARCH), "docs", "/vercel/next.js", "proxy", "--limit", "9999"],
+                       {**env, "HOME": home5, "EDITIO_CDN": good_cdn})
+    try:
+        secs = json.loads(out).get("sections", [])
+        total_content = sum(len(s.get("content", "")) for s in secs)
+    except Exception:
+        secs, total_content = [], 10 ** 9
+    check("docs output capped: <=10 sections, content <=7000 chars (--limit 9999), lean keys",
+          rc == 0 and 0 < len(secs) <= 10 and total_content <= 7050
+          and all(set(s) <= {"title", "anchor", "source_url", "content", "truncated"} for s in secs),
+          out[:200] + err)
+    shutil.rmtree(home5, ignore_errors=True)
+
+    # Match-window: a term deep in a long section is surfaced within the cap.
+    win_pack = gzip.compress(json.dumps({
+        "library_id": "/vercel/next.js", "version": "15.0.0",
+        "sections": [{"title": "proxy", "heading_path": "proxy", "page": "proxy.md",
+                      "anchor": "proxy", "lang": "ts", "kind": "code",
+                      "content": "filler sentence here. " * 200 + "proxy needle marker " + "tail word " * 400}],
+    }).encode())
+    GoodHandler.PACK_BYTES = win_pack
+    catalog = json.loads(GoodHandler.CATALOG)
+    catalog["libraries"][0]["pack_sha256"] = hashlib.sha256(win_pack).hexdigest()
+    GoodHandler.CATALOG = json.dumps(catalog).encode()
+    home9 = tempfile.mkdtemp(prefix="editio-skill-test9-")
+    rc, out, err = run([py, str(SEARCH), "docs", "/vercel/next.js", "proxy"],
+                       {**env, "HOME": home9, "EDITIO_CDN": good_cdn})
+    try:
+        wsecs = json.loads(out).get("sections", [])
+    except Exception:
+        wsecs = []
+    check("match-window: deep term surfaced within section cap",
+          rc == 0 and len(wsecs) == 1 and "needle" in wsecs[0].get("content", "")
+          and wsecs[0].get("truncated") is True and len(wsecs[0]["content"]) <= 1400, out[:200] + err)
+    shutil.rmtree(home9, ignore_errors=True)
+
+    # Multi-version pack: versions[] entries are selected by --version with
+    # exact -> minor -> major -> latest (same rules as the Worker API).
+    def _sec(marker):
+        return {"title": "proxy", "heading_path": "proxy", "page": "proxy.md",
+                "anchor": "proxy", "lang": "ts", "kind": "code",
+                "content": f"proxy handler {marker}"}
+
+    mv_pack = gzip.compress(json.dumps({
+        "library_id": "/vercel/next.js", "version": "16.0.0",
+        "sections": [_sec("latestmajor")],
+        "versions": [
+            {"version": "16.0.0", "sections": [_sec("latestmajor")]},
+            {"version": "15.5.0", "sections": [_sec("oldmajor")]},
+        ],
+    }).encode())
+    GoodHandler.PACK_BYTES = mv_pack
+    catalog = json.loads(GoodHandler.CATALOG)
+    catalog["libraries"][0]["pack_sha256"] = hashlib.sha256(mv_pack).hexdigest()
+    catalog["libraries"][0]["versions"] = [{"version": "16.0.0"}, {"version": "15.5.0"}]
+    GoodHandler.CATALOG = json.dumps(catalog).encode()
+
+    def docs_json(*extra):
+        home6 = tempfile.mkdtemp(prefix="editio-skill-test6-")
+        try:
+            rc2, out2, err2 = run([py, str(SEARCH), "docs", "/vercel/next.js", "proxy", *extra],
+                                  {**env, "HOME": home6, "EDITIO_CDN": good_cdn})
+            return rc2, json.loads(out2) if rc2 == 0 or out2.strip().startswith("{") else {}, err2
+        finally:
+            shutil.rmtree(home6, ignore_errors=True)
+
+    rc, data, err = docs_json("--version", "15.5.0", "--strict-version")
+    check("multi-version pack: --version 15.5.0 serves exact old major",
+          rc == 0 and data.get("served_version") == "15.5.0" and data.get("match") == "exact"
+          and "oldmajor" in str(data.get("sections")), str(data)[:200] + err)
+    rc, data, err = docs_json("--version", "15.5.9")
+    check("multi-version pack: --version 15.5.9 falls back to minor 15.5.0",
+          rc == 0 and data.get("served_version") == "15.5.0" and data.get("match") == "minor",
+          str(data)[:200] + err)
+    rc, data, err = docs_json("--version", "99.0.0", "--strict-version")
+    check("multi-version pack: --strict-version refuses unmatched major",
+          rc != 0, str(data)[:200] + err)
+    rc, data, err = docs_json()
+    check("multi-version pack: versionless docs serve latest",
+          rc == 0 and data.get("served_version") == "16.0.0" and data.get("match") == "latest",
+          str(data)[:200] + err)
+
+    # Catalog miss: indexed=false + suggestions key (registries disabled here
+    # for offline determinism; live suggestion quality is checked manually).
+    home7 = tempfile.mkdtemp(prefix="editio-skill-test7-")
+    rc, out, err = run([py, str(SEARCH), "resolve", "definitely-not-indexed-xyz"],
+                       {**env, "HOME": home7, "EDITIO_CDN": good_cdn, "EDITIO_REGISTRY_SUGGESTIONS": "0"})
+    try:
+        miss = json.loads(out)
+    except Exception:
+        miss = {}
+    check("resolve miss: indexed=false with suggestions field, no dead end",
+          rc == 0 and miss.get("indexed") is False and miss.get("libraries") == [] and "suggestions" in miss,
+          out[:200] + err)
+    shutil.rmtree(home7, ignore_errors=True)
+
+    # Docs call budget: EDITIO_MAX_DOCS_PER_HOUR=1 → 2nd served docs call refused.
+    home8 = tempfile.mkdtemp(prefix="editio-skill-test8-")
+    budget_env = {**env, "HOME": home8, "EDITIO_CDN": good_cdn, "EDITIO_MAX_DOCS_PER_HOUR": "1"}
+    rc1, out1, err1 = run([py, str(SEARCH), "docs", "/vercel/next.js", "proxy"], budget_env)
+    rc2, out2, err2 = run([py, str(SEARCH), "docs", "/vercel/next.js", "proxy"], budget_env)
+    check("docs budget: 2nd served call refused at EDITIO_MAX_DOCS_PER_HOUR=1",
+          rc1 == 0 and rc2 != 0 and "budget" in err2, out1 + err1 + out2 + err2)
+    shutil.rmtree(home8, ignore_errors=True)
     good_server.shutdown()
 
     server.shutdown()
