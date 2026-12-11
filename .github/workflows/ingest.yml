@@ -96,7 +96,7 @@ jobs:
 
       - name: Re-ingest stale libraries
         if: steps.check.outputs.count != '0'
-        run: node ingest/src/run.mjs --only "${{ steps.check.outputs.stale }}" --limit "$INGEST_LIMIT" --max-files 250 --concurrency 3
+        run: node ingest/src/run.mjs --only "${{ steps.check.outputs.stale }}" --limit "$INGEST_LIMIT" --max-files 250 --concurrency 4
 
       - id: cdnsecrets
         env:
