@@ -4,9 +4,7 @@
 Downloads catalog/packs from https://editiocdn.dots.net.tr into a temp HOME
 and checks the API-reference section ranks first. Usage:
   python3 scripts/test-cdn-search.py
-Exit 1 if results drop below the floor. The known remaining strict-title
-miss is django "QuerySet filter" (the QuerySet API section precedes the
-filter() section on the API too). Go stdlib (http.HandleFunc) and Rust
+Exit 1 if results drop below the floor. Go stdlib (http.HandleFunc) and Rust
 tokio (Function spawn) are covered via the pkg.go.dev/docs.rs crawls.
 So local search must hold >=13/16 top-1 and >=14/16 top-5.
 """

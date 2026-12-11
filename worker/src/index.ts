@@ -45,6 +45,57 @@ function truncateSafe(text: string, max: number): { text: string; cut: boolean }
   return { text: cut + "\n\n…", cut: true };
 }
 
+function countSub(hay: string, needle: string): number {
+  let n = 0, i = hay.indexOf(needle);
+  while (i >= 0) { n++; i = hay.indexOf(needle, i + needle.length); }
+  return n;
+}
+
+/**
+ * Port of _fit_content (editio_search.py): pick the window (head or one
+ * anchored 300 chars before a term's first hit) covering the most query
+ * weight, rare-in-section terms weighing more so a late API signature
+ * beats repeated intro filler. Served sections only (<=10).
+ */
+function fitContent(text: string, terms: { t: string; w: number; ident?: boolean }[], cap: number): { text: string; cut: boolean } {
+  if (text.length <= cap || cap <= 0) return truncateSafe(text, cap);
+  const pairs = terms.filter((p) => p.t);
+  if (!pairs.length) return truncateSafe(text, cap);
+  const low = text.toLowerCase();
+  const rare = new Map(pairs.map((p) => [p.t, 1 / (1 + countSub(low, p.t))]));
+  const starts = new Set<number>([0]);
+  for (const p of pairs) {
+    const pos = low.indexOf(p.t);
+    if (pos > 0) starts.add(Math.max(0, pos - 300));
+  }
+  // Lexicographic: identifier weight, then total distinct weight, then
+  // rarity — never trade a head-kept signature name for generic words.
+  let bestStart = 0;
+  let bestScore: [number, number, number] | null = null;
+  for (const start of [...starts].sort((a, b) => a - b)) {
+    const window = low.slice(start, start + cap);
+    const score: [number, number, number] = [
+      pairs.reduce((n, p) => n + (p.ident && window.includes(p.t) ? p.w : 0), 0),
+      pairs.reduce((n, p) => n + (window.includes(p.t) ? p.w : 0), 0),
+      pairs.reduce((n, p) => n + (window.includes(p.t) ? (rare.get(p.t) ?? 0) : 0), 0),
+    ];
+    if (!bestScore || score[0] > bestScore[0] || (score[0] === bestScore[0] && (score[1] > bestScore[1] || (score[1] === bestScore[1] && score[2] > bestScore[2])))) {
+      bestStart = start; bestScore = score;
+    }
+  }
+  if (!bestStart) return truncateSafe(text, cap);
+  let start = bestStart;
+  let hit = start;
+  for (const p of pairs) { const i = low.indexOf(p.t, start); if (i >= start && (hit === start || i < hit)) hit = i; }
+  const nl = text.indexOf("\n", start);
+  if (nl >= 0 && nl < hit) start = nl + 1;
+  const room = Math.max(0, cap - 1 - 4);
+  let content = "…" + text.slice(start, start + room);
+  const fences = content.split("\n").filter((ln) => /^\s*(```|~~~)/.test(ln)).length;
+  if (fences % 2) content += "\n```";
+  return { text: content, cut: true };
+}
+
 // ponytail: CLI skill caps (1400/7000, default limit 2) — same probe cases
 // pass through the lean path; larger chunks only cost agent tokens.
 const MAX_SECTION_CHARS = 1400;
@@ -590,6 +641,10 @@ async function runSearch(
   const totalW = qterms.reduce((n, t) => n + t.w, 0);
   const queryIsQuestion = QUESTION_QUERY.test(args.query.trim());
   let identSeen = false;
+  // Title-equality promotion tier (port of editio_search.py): terms that are
+  // not mere substrings of a longer term ("set" inside "queryset").
+  const allTerms = qterms.map((t) => t.t);
+  const eqTerms = new Set(allTerms.filter((t) => !allTerms.some((u) => u !== t && u.includes(t))));
 
   rows = rows
     .map((r) => {
@@ -707,7 +762,10 @@ async function runSearch(
             nt.startsWith(a) ||
             (identTerms.includes(a) && new RegExp(`(?<![a-z0-9$])${escapeRe(a)}(?![a-z0-9$])`).test(nt)),
         );
-      return { ...r, coverage, score, pre: score, pageApi: pageIsApi, exactTitle, signature };
+      // Title is exactly a query term ("filter()" for "QuerySet filter");
+      // coverage >= 0.9 keeps generic title collisions out of the top tier.
+      const titleEq = !lowValuePage && coverage >= 0.9 && eqTerms.has(nt);
+      return { ...r, coverage, score, pre: score, pageApi: pageIsApi, exactTitle, titleEq, signature };
     })
     .filter((r) => r.score > 0)
     .sort((a, b) => b.score - a.score);
@@ -715,15 +773,18 @@ async function runSearch(
   const best = rows[0]?.score ?? 0;
   let promoted = false;
   for (const r of rows) {
-    if (r.exactTitle) {
-      // No signature sub-tier: the signature boost is already in `pre`, and a
-      // flat tier let any incidental exact+signature section outrank the
-      // definition section.
-      const target = best * 1.2;
-      if (r.score < target) {
-        r.score = target;
-        promoted = true;
-      }
+    // Tier 2 (titleEq, +2) outranks tier 1 (anchor-led exactTitle, +1);
+    // tier 1 gated on pre/coverage so incidental exact sections ("File-
+    // based Metadata", pre 11% of best) cannot flatten-jump real sections.
+    // No signature sub-tier: the signature boost is already in `pre`.
+    const target = r.titleEq
+      ? best * 1.2 + 2
+      : r.exactTitle && (r.pre >= 0.2 * best || r.coverage >= 0.8)
+        ? best * 1.2 + 1
+        : 0;
+    if (target && r.score < target) {
+      r.score = target;
+      promoted = true;
     }
   }
   if (promoted)
@@ -800,10 +861,13 @@ async function handleDocs(url: URL, env: Env) {
   const { sections, quality } = await runSearch(env, { libraryId, query, versions, lang, limit });
 
   let budget = MAX_TOTAL_CHARS;
-  const out = sections.map((s: any) => {
+  const fitTerms = queryTermsW(query);
+  const out = sections.map((s: any, idx: number) => {
     const full = normalizeContent(s.content);
-    const cap = Math.max(0, Math.min(MAX_SECTION_CHARS, budget));
-    const { text: content, cut } = truncateSafe(full, cap);
+    // Even split of the remaining budget (unused room rolls forward):
+    // limit <= 5 unchanged, larger limits no longer starve later sections.
+    const cap = Math.max(0, Math.min(MAX_SECTION_CHARS, Math.floor(budget / (sections.length - idx))));
+    const { text: content, cut } = fitContent(full, fitTerms, cap);
     budget -= content.length;
     return {
       title: cleanTitle(s.title),

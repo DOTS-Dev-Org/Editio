@@ -612,20 +612,49 @@ def truncate_safe(text, max_chars):
 
 
 def _fit_content(full, terms, cap):
-    # Head-truncate, unless the first query hit lies beyond the cap: then take
-    # a window around it (still cut=True). Keeps small caps useful on long pages.
+    # Head-truncate usually, but pick the window (head or one anchored 300
+    # chars before a term's first hit) covering the most query weight:
+    # a generic word at offset 0 must not hide a late API signature.
+    # `terms` items are plain strings or (term, weight[, ident]) tuples.
+    # Runs on the <=10 served sections only; scoring reuses str.find/count.
     if len(full) > cap > 0:
+        # Terms: plain strings, (term, weight), or (term, weight, ident).
+        pairs = []
+        for t in terms:
+            if isinstance(t, (tuple, list)):
+                pairs.append((t[0], t[1], bool(t[2]) if len(t) > 2 else t[1] >= 3))
+            else:
+                pairs.append((t, 1, False))
+        pairs = [(t, w, i) for t, w, i in pairs if t]
         low = full.lower()
-        hits = [low.find(t) for t in terms]
-        hits = [h for h in hits if h >= 0]
-        if hits and min(hits) > cap:
-            start = max(0, min(hits) - 300)
-            if start:
-                nl = full.find("\n", start)
-                if 0 <= nl < min(hits):
-                    start = nl + 1
-            room = max(0, cap - (1 if start else 0) - 4)
-            content = ("…" if start else "") + full[start:start + room]
+        # Lexicographic window score: identifier weight present first (never
+        # trade a head-kept signature name for generic words), then total
+        # distinct weight, then rarity (a name occurring once beats intro
+        # filler repeated throughout). Same-set ties keep the head.
+        rare = {t: 1 / (1 + low.count(t)) for t, _w, _i in pairs}
+        starts = {0}
+        for t, _w, _i in pairs:
+            pos = low.find(t)
+            if pos > 0:
+                starts.add(max(0, pos - 300))
+        best_start, best_score = 0, None
+        for start in sorted(starts):
+            window = low[start:start + cap]
+            score = (
+                sum(w for t, w, i in pairs if i and t in window),
+                sum(w for t, w, _i in pairs if t in window),
+                sum(rare[t] for t, _w, _i in pairs if t in window),
+            )
+            if best_score is None or score > best_score:
+                best_start, best_score = start, score
+        if best_start:
+            start = best_start
+            nl = full.find("\n", start)
+            hit = min((low.find(t) for t, _w, _i in pairs if low.find(t) >= start), default=start)
+            if 0 <= nl < hit:
+                start = nl + 1
+            room = max(0, cap - 1 - 4)
+            content = "…" + full[start:start + room]
             fences = sum(1 for ln in content.split("\n") if _FENCE_RE.match(ln))
             if fences % 2:
                 content += "\n```"
@@ -668,6 +697,10 @@ def run_search(sections, query, lang, limit):
     phrase = " ".join(t for t, _w, _i in qterms)
     query_is_question = QUESTION_QUERY.search(query.strip()) is not None
     ident_seen = False
+    # Title-equality terms for promotion tier below: a query term that is not
+    # a mere substring of a longer term ("set" inside "queryset" never counts).
+    _all_terms = [t for t, _w, _i in qterms]
+    eq_terms = {t for t in _all_terms if not any(t != u and t in u for u in _all_terms)}
 
     rows = []
     for r in prepared:
@@ -779,23 +812,36 @@ def run_search(sections, query, lang, limit):
         exact_title = (not low_page) and any(
             nt == a or nt.startswith(a) or (a in ident_terms and p.search(nt))
             for a, p in zip(anchors, anchor_pats))
+        # THIS section's title is exactly a query term ("filter()" for
+        # "QuerySet filter", primary term only in its heading breadcrumb).
+        # Coverage >= 0.9 keeps generic title collisions ("Middleware" for
+        # "proxy middleware", cov 0.75) out of the top promotion tier.
+        title_eq = (not low_page) and coverage >= 0.9 and nt in eq_terms
         rows.append({**r, "coverage": coverage, "score": score, "pre": score,
                      "pageApi": page_is_api,
-                     "exactTitle": exact_title, "signature": signature})
+                     "exactTitle": exact_title, "titleEq": title_eq,
+                     "signature": signature})
 
     rows = [r for r in rows if r["score"] > 0]
     rows.sort(key=lambda r: (-r["score"], -r["coverage"]))
     best = rows[0]["score"] if rows else 0
     promoted = False
     for r in rows:
-        if r["exactTitle"]:
-            # No signature sub-tier: the signature boost is already in `pre`,
-            # and a flat tier let any incidental exact+signature section
-            # (pre 8.8) outrank the definition section (pre 31).
-            target = best * 1.2
-            if r["score"] < target:
-                r["score"] = target
-                promoted = True
+        # Tier 2 (titleEq, +2) outranks tier 1 (anchor-led exactTitle, +1);
+        # within a tier the sort below orders by pre. Tier 1 is gated: an
+        # incidental exact section with tiny pre and low coverage ("File-
+        # based Metadata" for "... file ...", pre 11% of best, cov 0.40)
+        # must not flatten-jump over real sections at best*1.2.
+        # No signature sub-tier: the signature boost is already in `pre`.
+        if r.get("titleEq"):
+            target = best * 1.2 + 2
+        elif r["exactTitle"] and (r["pre"] >= 0.2 * best or r["coverage"] >= 0.8):
+            target = best * 1.2 + 1
+        else:
+            continue
+        if r["score"] < target:
+            r["score"] = target
+            promoted = True
     if promoted:
         # Promotion sets exact sections to one target score; break the tie by
         # page-level exactness, then pre-promotion score, not pack order.
@@ -1337,7 +1383,7 @@ def cmd_docs(library_id, query, version, lang, limit, strict=False):
         top, quality = run_search(entry_sections, query, lang, limit)
     budget = MAX_TOTAL_CHARS
     out = out if strict_fail else []
-    qterms = [t for t, _w, _i in query_terms(query)]
+    qterms = [(t, w, i) for t, w, i in query_terms(query)]
     # Lossless URL shortening: common prefix once (url_base), suffix per section.
     url_base = ""
     _nonempty = [u for u in (s.get("source_url") or "" for s in top) if u]
@@ -1352,9 +1398,13 @@ def cmd_docs(library_id, query, version, lang, limit, strict=False):
                 break
         _cut = url_base.rfind("/")
         url_base = url_base[:_cut + 1] if _cut >= 0 else ""
-    for s in top:
+    # Split the remaining budget evenly over the sections still to emit
+    # (unused room from short sections rolls forward): limit <= 5 is
+    # unchanged (1400 cap binds), limit 10 no longer starves sections 6+.
+    for idx, s in enumerate(top):
         full = normalize_content(s.get("content"))
-        cap = max(0, min(MAX_SECTION_CHARS, budget))
+        remaining = len(top) - idx
+        cap = max(0, min(MAX_SECTION_CHARS, budget // remaining)) if remaining else 0
         content, cut = _fit_content(full, qterms, cap)
         budget -= len(content)
         # Lean by design: title/anchor/url/content are what an agent cites or
