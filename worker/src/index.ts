@@ -825,7 +825,7 @@ async function handleDocs(url: URL, env: Env) {
     ok: true,
     library: { id: lib.id, name: lib.name, homepage: lib.homepage, license: lib.license },
     ...(resolvedFrom ? { resolved_from: resolvedFrom } : {}),
-    requested_version: requested ?? null,
+    ...(requested ? { requested_version: requested } : {}),
     served_version: resolved.served,
     indexed_at: resolved.indexed_at,
     source_commit: resolved.source_commit,
