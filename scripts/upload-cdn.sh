@@ -27,16 +27,20 @@ fi
 if [ -n "${WRANGLER:-}" ]; then
   WR=("$WRANGLER") # single binary path (may contain spaces)
 else
-  WR=(npx wrangler)
+  # Pinned exact: CI runs this with CF tokens in env; never float on latest.
+  # Keep in sync with worker/package-lock.json (dependabot bumps both).
+  WR=(npx wrangler@4.173.0)
 fi
 
-for f in "$DIST"/packs/*.gz; do
-  [ -e "$f" ] || continue
-  "${WR[@]}" r2 object put "$BUCKET/packs/$(basename "$f")" --file "$f" --remote -y \
+# Catalog-driven: dist may hold stale packs from older naming schemes;
+# uploading those only litters the bucket with unreachable orphans.
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  "${WR[@]}" r2 object put "$BUCKET/$f" --file "$DIST/$f" --remote -y \
     --content-type application/gzip \
     --cache-control "public, max-age=31536000, immutable" >/dev/null
-  echo "uploaded packs/$(basename "$f")"
-done
+  echo "uploaded $f"
+done < <(node -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); for (const l of c.libraries) if (l.pack) console.log(l.pack)' "$DIST/catalog.json")
 
 # WAF allowlist (new ∪ live packs) before the catalog that points at them.
 node scripts/cdn-guard.mjs --dist "$DIST"
