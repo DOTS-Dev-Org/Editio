@@ -1111,15 +1111,27 @@ def cmd_versions(library_id):
 # YAML lockfiles (yarn Berry/pnpm) not parsed — no stdlib YAML; upgrade path
 # is a tolerant line parser if those prove common in the wild.
 
+# Specifiers that point at a place, not a version: digits in them are noise
+# ("file:../pkg-2" is not version 2).
+_NON_VERSION_SPEC = re.compile(
+    r"\s*(?:file|link|portal|workspace|catalog|git(?:\+\w+)?|https?|github|gitlab|bitbucket):", re.I)
+
+
 def _clean_req_version(raw):
     if isinstance(raw, dict):
         raw = raw.get("version") or ""
+    if _NON_VERSION_SPEC.match(str(raw or "")):
+        return None
     m = re.search(r"(\d+(?:\.\d+){0,2}(?:[-+][0-9A-Za-z.-]+)?)", str(raw or ""))
     return m.group(1) if m else None
 
 
 def _norm_name(s):
     return re.sub(r"\s+", "-", str(s or "").strip().lower().replace("_", "-")).lstrip("@")
+
+
+# Marker in a _dep_names set: the registry package is known, match it exactly.
+_CANONICAL = "="
 
 
 def _dep_names(lib):
@@ -1142,7 +1154,7 @@ def _dep_names(lib):
         # _name_hit's scoped fallback. Keep only the canonical name and
         # slash-bearing names (catalog id path); unscoped deps then match
         # only when they are the canonical package itself.
-        names = {canon} | {n for n in names if "/" in n}
+        names = {canon, _CANONICAL} | {n for n in names if "/" in n}
     return {n for n in names if n}
 
 
@@ -1155,7 +1167,8 @@ def _name_hit(dep, names, lid):
         return True
     # Scoped fallback for pre-`package` catalogs: @scope/react-query vs the
     # "react query" alias. Canonical `package` names match exactly above.
-    if scoped and d.rsplit("/", 1)[-1] in names:
+    # @types/react is versioned apart from react, so it never counts.
+    if scoped and _CANONICAL not in names and not d.startswith("types/") and d.rsplit("/", 1)[-1] in names:
         return True
     # path-style deps (Go modules): github.com/gin-gonic/gin ends with the id
     return bool(lid) and (d == lid or d.endswith("/" + lid))
@@ -1179,8 +1192,219 @@ def _read_capped_text(p):
         return None
 
 
+def _toml_keys(raw):
+    return [k.strip("\"'") for k in re.findall(r'"[^"]*"|\'[^\']*\'|[^.\s]+', raw)]
+
+
+def _toml_uncomment(line):
+    if "#" not in line:
+        return line
+    quote = None
+    for i, ch in enumerate(line):
+        if quote:
+            if ch == quote:
+                quote = None
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "#":
+            return line[:i]
+    return line
+
+
+def _toml_value(v):
+    v = v.strip()
+    if v[:1] == "[":
+        return [a or b for a, b in re.findall(r'"([^"]*)"|\'([^\']*)\'', v)]
+    if v[:1] == "{":
+        return {k: x.strip().strip("\"'") for k, x in
+                re.findall(r'([\w-]+)\s*=\s*("[^"]*"|\'[^\']*\'|\[[^\]]*\]|[^,}]+)', v)}
+    return v.strip("\"'")
+
+
+def _toml_loads(text):
+    """tomllib.loads, or a subset parser where tomllib is missing (< 3.11).
+
+    # ponytail: the subset covers what dependency files use (tables, arrays of
+    # tables, strings, inline tables, multi-line arrays); no escapes, numbers
+    # and dates stay strings. Drop it once Python 3.11 is the floor.
+    """
+    try:
+        import tomllib
+    except ImportError:
+        tomllib = None
+    if tomllib:
+        return tomllib.loads(text)
+
+    def walk(node, keys):
+        for k in keys:
+            node = node.setdefault(k, {})
+            if isinstance(node, list):
+                node = node[-1] if node else {}
+            if not isinstance(node, dict):
+                return {}
+        return node
+
+    root = {}
+    cur = root
+    lines = iter(text.splitlines())
+    for line in lines:
+        line = _toml_uncomment(line).strip()
+        if line.startswith("[[") and line.endswith("]]"):
+            keys = _toml_keys(line[2:-2])
+            cur = {}
+            bucket = walk(root, keys[:-1]).setdefault(keys[-1], []) if keys else None
+            if isinstance(bucket, list):
+                bucket.append(cur)
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            cur = walk(root, _toml_keys(line[1:-1]))
+            continue
+        m = re.match(r"""("[^"]*"|'[^']*'|[\w.-]+(?:\s*\.\s*[\w-]+)*)\s*=\s*(.*)$""", line)
+        if not m:
+            continue
+        value = m.group(2)
+        fence = value[:3]
+        if fence in ('"""', "'''"):
+            if fence not in value[3:]:
+                for extra in lines:
+                    if fence in extra:
+                        break
+            continue
+        if value[:1] == "[":
+            def depth(v):
+                bare = re.sub(r'"[^"]*"|\'[^\']*\'', "", v)
+                return bare.count("[") - bare.count("]")
+            parts, open_ = [value], depth(value)
+            while open_ > 0:
+                extra = next(lines, None)
+                if extra is None:
+                    break
+                extra = _toml_uncomment(extra)
+                parts.append(extra)
+                open_ += depth(extra)
+            value = " ".join(parts)
+        keys = _toml_keys(m.group(1))
+        walk(cur, keys[:-1])[keys[-1]] = _toml_value(value)
+    return root
+
+
+def _pick_for_cwd(hits, dirpath):
+    """Version for the workspace the cwd is in, from {workspace dir: version}.
+
+    Nearest enclosing workspace wins, then the root ("."); from outside every
+    declaring workspace only a unanimous version counts.
+    """
+    try:
+        rel = Path.cwd().resolve().relative_to(Path(dirpath).resolve()).as_posix()
+    except Exception:
+        rel = "."
+    near = [w for w in hits if w == "." or rel == w or rel.startswith(w + "/")]
+    if near:
+        return hits[max(near, key=lambda w: 0 if w == "." else len(w))]
+    vals = set(hits.values())
+    return vals.pop() if len(vals) == 1 else None
+
+
+_NPM_SECTIONS = ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies")
+
+
+def _pnpm_lock_version(text, dirpath, names, lid):
+    # ponytail: indentation scan of pnpm's own machine-written YAML (v5-v9),
+    # not a YAML parser.
+    hits = {}
+    importers = False
+    workspace, section, dep = ".", False, None
+    for line in text.splitlines():
+        body = line.strip()
+        if not body or body.startswith("#"):
+            continue
+        ind = len(line) - len(line.lstrip(" "))
+        key, _, val = body.partition(": ") if ": " in body else (body.rstrip(":"), "", "")
+        key = key.strip("\"'")
+        if ind == 0:
+            importers = key == "importers"
+            workspace, section, dep = ".", key in _NPM_SECTIONS, None
+            continue
+        if importers:
+            if ind == 2:
+                workspace, section, dep = key, False, None
+                continue
+            if ind == 4:
+                section, dep = key in _NPM_SECTIONS, None
+                continue
+            ind -= 4
+        if not section:
+            continue
+        raw = None
+        if ind == 2:
+            dep, raw = key, val  # v5 inline form: "next: 15.3.4_react@18"
+        elif ind == 4 and key == "version":
+            raw = val
+        if raw and dep and _name_hit(dep, names, lid):
+            v = _clean_req_version(raw.strip("\"'"))
+            if v:
+                hits.setdefault(workspace, v)
+    return _pick_for_cwd(hits, dirpath)
+
+
+def _declared_npm_spec(dirpath, names, lid):
+    """Raw specifier from the nearest package.json, cwd up to dirpath."""
+    try:
+        cwd = Path.cwd()
+    except Exception:
+        return None
+    for d in [cwd, *cwd.parents]:
+        try:
+            data = json.loads(_read_capped_text(d / "package.json"))
+            for sec in _NPM_SECTIONS:
+                for dep, raw in (data.get(sec) or {}).items():
+                    if _name_hit(dep, names, lid):
+                        return str(raw)
+        except Exception:
+            pass
+        if d == Path(dirpath):
+            break
+    return None
+
+
+def _yarn_lock_version(text, dirpath, names, lid):
+    found = []  # (ranges, version); classic and berry headers
+    ranges = None
+    for line in text.splitlines():
+        if line[:1] not in (" ", "#", "") and line.rstrip().endswith(":"):
+            ranges = []
+            for desc in line.rstrip()[:-1].replace('"', "").split(","):
+                desc = desc.strip()
+                at = desc.rfind("@", 1)
+                at = desc.find("@", 1) if "@npm:" in desc else at
+                if at > 0 and _name_hit(desc[:at], names, lid):
+                    ranges.append(re.sub(r"^npm:", "", desc[at + 1:]))
+            continue
+        m = re.match(r'\s+version:?\s+"?([^"\s]+)', line)
+        if m and ranges:
+            v = _clean_req_version(m.group(1))
+            if v:
+                found.append((ranges, v))
+            ranges = None
+    if len({v for _, v in found}) > 1:
+        spec = _declared_npm_spec(dirpath, names, lid)
+        found = [f for f in found if spec and re.sub(r"^npm:", "", spec) in f[0]]
+    return found[0][1] if found else None
+
+
+def _bun_lock_version(text, names, lid):
+    # ponytail: hoisted entries only ("next", not "web/next"); bun.lock is
+    # JSONC (trailing commas), so scan "packages" instead of json.loads.
+    for m in re.finditer(r'"([^"]+)":\s*\[\s*"(@?[^"@]+)@([^"]+)"', text):
+        if m.group(1) == m.group(2) and _name_hit(m.group(1), names, lid):
+            v = _clean_req_version(m.group(3))
+            if v:
+                return v
+    return None
+
+
 def _lockfile_versions(dirpath, names, lid):
-    """Exact locked (version, source) or None. JSON/TOML stdlib parsers only."""
+    """Exact locked (version, source) or None. Stdlib/line parsers only."""
     import json as _json
 
     p = Path(dirpath) / "package-lock.json"
@@ -1192,7 +1416,8 @@ def _lockfile_versions(dirpath, names, lid):
         if isinstance(data, dict):
             pkgs = data.get("packages")
             if isinstance(pkgs, dict) and pkgs:
-                best = None  # (node_modules depth, version): shallowest wins
+                # {workspace: (node_modules depth, version)}: shallowest wins
+                best = {}
                 for key, meta in pkgs.items():
                     if not key or not isinstance(meta, dict) or "node_modules/" not in key:
                         continue
@@ -1202,10 +1427,12 @@ def _lockfile_versions(dirpath, names, lid):
                     v = _clean_req_version(meta.get("version"))
                     if v:
                         depth = key.count("node_modules/")
-                        if best is None or depth < best[0]:
-                            best = (depth, v)
-                if best:
-                    return best[1], "package-lock.json"
+                        ws = key.split("node_modules/", 1)[0].strip("/") or "."
+                        if ws not in best or depth < best[ws][0]:
+                            best[ws] = (depth, v)
+                v = _pick_for_cwd({w: b[1] for w, b in best.items()}, dirpath)
+                if v:
+                    return v, "package-lock.json"
             deps = data.get("dependencies")  # lockfile v1: nested tree
             if isinstance(deps, dict):
                 stack = [deps]
@@ -1220,6 +1447,16 @@ def _lockfile_versions(dirpath, names, lid):
                         sub = meta.get("dependencies")
                         if isinstance(sub, dict):
                             stack.append(sub)
+    for fname, parse in (
+        ("pnpm-lock.yaml", lambda t: _pnpm_lock_version(t, dirpath, names, lid)),
+        ("yarn.lock", lambda t: _yarn_lock_version(t, dirpath, names, lid)),
+        ("bun.lock", lambda t: _bun_lock_version(t, names, lid)),
+    ):
+        p = Path(dirpath) / fname
+        if p.exists():
+            v = parse(_read_capped_text(p) or "")
+            if v:
+                return v, fname
     p = Path(dirpath) / "composer.lock"
     if p.exists():
         try:
@@ -1246,10 +1483,6 @@ def _lockfile_versions(dirpath, names, lid):
                         v = _clean_req_version((meta or {}).get("version") if isinstance(meta, dict) else meta)
                         if v:
                             return v, "Pipfile.lock"
-    try:
-        import tomllib
-    except Exception:
-        return None
     # Cargo.lock / poetry.lock / uv.lock share the [[package]] name+version shape.
     # ponytail: duplicate versions of one dep in a lock — first entry wins.
     for fname in ("Cargo.lock", "poetry.lock", "uv.lock"):
@@ -1257,7 +1490,7 @@ def _lockfile_versions(dirpath, names, lid):
         if not p.exists():
             continue
         try:
-            data = tomllib.loads(_read_capped_text(p))
+            data = _toml_loads(_read_capped_text(p))
         except Exception:
             continue
         for meta in data.get("package") or []:
@@ -1302,6 +1535,62 @@ def _installed_version(dirpath, names, lid):
     return None
 
 
+def _pnpm_workspace(dirpath):
+    """(catalogs {name: {dep: spec}}, package globs) of the enclosing workspace."""
+    catalogs, globs = {}, []
+    for d in [Path(dirpath), *Path(dirpath).parents]:
+        p = d / "pnpm-workspace.yaml"
+        if p.exists():
+            top = name = None
+            for line in (_read_capped_text(p) or "").splitlines():
+                body = re.sub(r"\s+#.*$", "", line).strip()
+                if not body or body.startswith("#"):
+                    continue
+                ind = len(line) - len(line.lstrip(" "))
+                if body.startswith("-"):
+                    if top == "packages":
+                        globs.append(body[1:].strip().strip("\"'"))
+                    continue
+                key, _, val = body.partition(":")
+                key, val = key.strip("\"' "), val.strip("\"' ")
+                if ind == 0:
+                    top, name = key, "default" if key == "catalog" else None
+                elif top == "catalogs" and not val:
+                    name = key
+                elif name:
+                    catalogs.setdefault(name, {})[key] = val
+            break
+        if (d / ".git").exists():
+            break
+    return catalogs, globs
+
+
+def _workspace_versions(root, names, lid):
+    """{workspace dir: version} declared by the child packages of a JS monorepo."""
+    globs = _pnpm_workspace(root)[1]
+    try:
+        ws = json.loads(_read_capped_text(Path(root) / "package.json")).get("workspaces")
+        globs += (ws.get("packages") or []) if isinstance(ws, dict) else (ws or [])
+    except Exception:
+        pass
+    out = {}
+    for g in globs:
+        # Cloned-repo input: stay inside root. "**" would crawl node_modules.
+        # ponytail: one level for "**", 200 packages max.
+        g = str(g).replace("**", "*").strip("/")
+        if not g or g.startswith("!") or ".." in g:
+            continue
+        try:
+            kids = sorted(Path(root).glob(g))[:200]
+        except Exception:
+            continue
+        for kid in kids:
+            hit = _manifest_versions(kid, names, lid) if (kid / "package.json").exists() else None
+            if hit:
+                out[kid.relative_to(root).as_posix()] = hit[0]
+    return out
+
+
 def _manifest_versions(dirpath, names, lid):
     """Yield (version, source) for the first dep in this dir matching names."""
     import json as _json
@@ -1309,6 +1598,9 @@ def _manifest_versions(dirpath, names, lid):
     def scan_map(mapping, source):
         for dep, raw in (mapping or {}).items():
             if _name_hit(dep, names, lid):
+                if str(raw).startswith("catalog:"):
+                    cat = str(raw)[8:].strip() or "default"
+                    raw = _pnpm_workspace(dirpath)[0].get(cat, {}).get(dep)
                 v = _clean_req_version(raw)
                 if v:
                     return v, source
@@ -1331,7 +1623,7 @@ def _manifest_versions(dirpath, names, lid):
     req = Path(dirpath) / "requirements.txt"
     if req.exists():
         for line in (_read_capped_text(req) or "").splitlines():
-            m = re.match(r"\s*([A-Za-z0-9_.-]+)\s*(?:[>=<~=!]+|\s+)\s*([^\s;#]+)", line)
+            m = re.match(r"\s*([A-Za-z0-9_.-]+)(?:\s*\[[^\]]*\])?\s*(?:[>=<~=!]+|\s+)\s*([^\s;#]+)", line)
             if m and _name_hit(m.group(1), names, lid):
                 v = _clean_req_version(m.group(2))
                 if v:
@@ -1345,16 +1637,12 @@ def _manifest_versions(dirpath, names, lid):
                 v = _clean_req_version(m.group(2))
                 if v:
                     return v, "go.mod"
-    try:
-        import tomllib
-    except Exception:
-        return None
     for fname in ("pyproject.toml", "Cargo.toml"):
         p = Path(dirpath) / fname
         if not p.exists():
             continue
         try:
-            data = tomllib.loads(_read_capped_text(p))
+            data = _toml_loads(_read_capped_text(p))
         except Exception:
             continue
         deps = list(((data.get("project") or {}).get("dependencies") or []))
@@ -1363,7 +1651,7 @@ def _manifest_versions(dirpath, names, lid):
         if hit:
             return hit
         for dep in deps:
-            m = re.match(r"\s*([A-Za-z0-9_.-]+)", str(dep))
+            m = re.match(r"\s*([A-Za-z0-9_.-]+)(?:\s*\[[^\]]*\])?", str(dep))
             if m and _name_hit(m.group(1), names, lid):
                 v = _clean_req_version(str(dep)[m.end():])
                 if v:
@@ -1393,6 +1681,7 @@ def detect_manifest_version(lib):
     exact=True for lockfiles and installed node_modules (pinned/resolved);
     manifest hits are
     declared ranges cleaned to their first number, so exact=False.
+    Workspaces that disagree give (None, "apps/a=1.0, apps/b=2.0", False).
     """
     lid = _norm_name(str(lib.get("id") or "").lstrip("/"))
     names = _dep_names(lib)
@@ -1424,6 +1713,13 @@ def detect_manifest_version(lib):
         hit = _manifest_versions(dirpath, names, lid)
         if hit:
             return hit[0], hit[1], False
+    # Monorepo root: the dependency is declared only in child packages.
+    kids = _workspace_versions(dirs[0], names, lid)
+    if len(set(kids.values())) == 1:
+        rel, v = next(iter(kids.items()))
+        return v, f"{rel}/package.json", False
+    if kids:
+        return None, ", ".join(f"{k}={v}" for k, v in list(kids.items())[:5]), False
     return None, None, False
 
 
@@ -1489,6 +1785,7 @@ def cmd_docs(library_id, query, version, lang, limit, strict=False):
     # honest requested_version and match instead of silently serving latest.
     version_source = "explicit" if version else None
     version_exact = False
+    unknown = None  # why no project version is known (None = known/not wanted)
     if version:
         # Normalize range-style explicit versions ('^15.3.0', '>=15, <16')
         # to the bare specifier actually searched; exact only when the
@@ -1502,6 +1799,10 @@ def cmd_docs(library_id, query, version, lang, limit, strict=False):
             version_exact = norm == raw.lstrip("vV") and (parts == 3 or parts == 0)
     if not version and not version_source:
         version, version_source, version_exact = detect_manifest_version(lib)
+        if not version:
+            unknown = (f"workspaces declare different versions ({version_source})" if version_source
+                       else "not found in any manifest/lockfile from cwd to the git root")
+            version_source = None
 
     # Multi-version packs: pick the retained entry the request resolves to
     # (exact -> minor -> major -> latest); legacy packs have a single entry.
@@ -1528,6 +1829,8 @@ def cmd_docs(library_id, query, version, lang, limit, strict=False):
         warning = f"version mismatch: requested {version}, served {served} (match={match}); do not present the served API as the requested version"
     elif strict_fail:
         warning = f"strict version: no requested version known, served {served} (match={match}); refusing to serve"
+    elif unknown:
+        warning = f"version unknown: {unknown}; served {served}. If a project uses this library, check its version and re-run with --version"
 
     if strict_fail:
         top, quality, out = [], "none", []

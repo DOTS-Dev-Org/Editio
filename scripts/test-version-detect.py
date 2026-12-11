@@ -160,6 +160,118 @@ check("undeclared node_modules ignored",
       NEXT,
       (None, None, False))
 
+# JS lockfiles without an install: exact version, not the package.json range.
+PKG = '{"dependencies": {"next": "^15.0.0"}}'
+PNPM9 = """lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      '@evil/next':
+        specifier: ^1.0.0
+        version: 1.0.0
+  apps/old:
+    dependencies:
+      next:
+        specifier: ^14.0.0
+        version: 14.2.3(react@18.3.1)
+  apps/web:
+    dependencies:
+      next:
+        specifier: ^15.0.0
+        version: 15.3.4(react@19.0.0)
+packages:
+  next@15.3.4:
+    resolution: {integrity: x}
+"""
+NEXTP = {**NEXT, "package": "next", "package_type": "npm"}
+check("pnpm-lock v9 workspace of cwd", {".git/HEAD": "x", "pnpm-lock.yaml": PNPM9},
+      NEXTP, ("15.3.4", "pnpm-lock.yaml", True), cwd_rel="apps/web/src")
+check("pnpm-lock v9 other workspace", {".git/HEAD": "x", "pnpm-lock.yaml": PNPM9},
+      NEXTP, ("14.2.3", "pnpm-lock.yaml", True), cwd_rel="apps/old")
+check("pnpm-lock root, versions differ", {"pnpm-lock.yaml": PNPM9}, NEXTP, (None, None, False))
+check("pnpm-lock v5 inline",
+      {"pnpm-lock.yaml": "lockfileVersion: 5.4\nspecifiers:\n  next: ^15.0.0\ndependencies:\n  next: 15.3.4_react@19.0.0\n"},
+      NEXTP, ("15.3.4", "pnpm-lock.yaml", True))
+check("pnpm-lock v6 no importers",
+      {"pnpm-lock.yaml": "dependencies:\n  next:\n    specifier: ^15.0.0\n    version: 15.3.4(react@19.0.0)\n"},
+      NEXTP, ("15.3.4", "pnpm-lock.yaml", True))
+check("yarn classic",
+      {"package.json": PKG, "yarn.lock": '# yarn lockfile v1\n\nnext@^15.0.0:\n  version "15.3.4"\n'},
+      NEXT, ("15.3.4", "yarn.lock", True))
+check("yarn two versions -> declared range",
+      {"package.json": PKG, "yarn.lock": 'next@^14.0.0:\n  version "14.2.3"\n\n"next@^15.0.0", next@^15.1.0:\n  version "15.3.4"\n'},
+      NEXT, ("15.3.4", "yarn.lock", True))
+check("yarn berry scoped",
+      {"yarn.lock": '__metadata:\n  version: 8\n\n"@tanstack/react-query@npm:^5.62.0":\n  version: 5.62.7\n  resolution: "@tanstack/react-query@npm:5.62.7"\n'},
+      {"id": "/TanStack/query", "name": "TanStack Query", "package": "@tanstack/react-query"},
+      ("5.62.7", "yarn.lock", True))
+check("bun.lock",
+      {"package.json": PKG, "bun.lock": '{\n  "packages": {\n    "old/next": ["next@14.0.0", "", {}, "x"],\n    "next": ["next@15.3.4", "", {}, "x"],\n  }\n}\n'},
+      NEXT, ("15.3.4", "bun.lock", True))
+check("bun.lock on one line",
+      {"bun.lock": '{"packages":{"next":["next@15.3.4","",{},"x"]}}'}, NEXT, ("15.3.4", "bun.lock", True))
+check("npm workspaces: own copy wins",
+      {"package-lock.json": '{"packages": {"apps/old/node_modules/next": {"version": "14.2.3"}, "node_modules/next": {"version": "15.3.4"}}}'},
+      NEXT, ("14.2.3", "package-lock.json", True), cwd_rel="apps/old")
+check("npm workspaces: root copy otherwise",
+      {"package-lock.json": '{"packages": {"apps/old/node_modules/next": {"version": "14.2.3"}, "node_modules/next": {"version": "15.3.4"}}}'},
+      NEXT, ("15.3.4", "package-lock.json", True), cwd_rel="apps/web")
+
+# pnpm catalogs, monorepo roots, extras, non-version specifiers.
+check("pnpm catalog:",
+      {".git/HEAD": "x", "pnpm-workspace.yaml": "packages:\n  - 'apps/*'\ncatalog:\n  next: ^15.3.4 # pin\n",
+       "apps/web/package.json": '{"dependencies": {"next": "catalog:"}}'},
+      NEXT, ("15.3.4", "package.json", False), cwd_rel="apps/web")
+check("pnpm named catalog, from root",
+      {"pnpm-workspace.yaml": "packages:\n  - apps/*\ncatalogs:\n  old:\n    next: 14.2.3\n  new:\n    next: 15.3.4\n",
+       "apps/web/package.json": '{"dependencies": {"next": "catalog:old"}}'},
+      NEXT, ("14.2.3", "apps/web/package.json", False))
+check("monorepo root, one version",
+      {"package.json": '{"workspaces": ["apps/*"]}', "apps/web/package.json": PKG},
+      NEXT, ("15.0.0", "apps/web/package.json", False))
+check("monorepo root, versions differ",
+      {"package.json": '{"workspaces": ["apps/*"]}', "apps/web/package.json": PKG,
+       "apps/old/package.json": '{"dependencies": {"next": "14.2.3"}}'},
+      NEXT, (None, "apps/old=14.2.3, apps/web=15.0.0", False))
+check("workspace glob cannot leave root",
+      {"in/package.json": '{"workspaces": ["../out/*"]}', "out/a/package.json": PKG},
+      NEXT, (None, None, False), cwd_rel="in")
+check("file: path digits are not a version",
+      {"package.json": '{"dependencies": {"next": "file:../next-2"}}'}, NEXT, (None, None, False))
+FASTAPI = {"id": "/fastapi/fastapi", "name": "FastAPI", "aliases": ["fastapi"]}
+check("requirements extras", {"requirements.txt": "fastapi[standard]==0.110.0\n"},
+      FASTAPI, ("0.110.0", "requirements.txt", False))
+
+# TOML files on Python < 3.11 (no tomllib; e.g. macOS /usr/bin/python3 3.9):
+# run every case with the native parser and with the fallback.
+MISSING = object()
+real_tomllib = sys.modules.get("tomllib", MISSING)
+for mode in ("native", "fallback"):
+    if mode == "fallback":
+        sys.modules["tomllib"] = None  # makes `import tomllib` raise ImportError
+    check(f"{mode}: uv.lock multi-line arrays",
+          {"uv.lock": 'version = 1\n\n[[package]]\nname = "anyio"\nversion = "4.0.0"\ndependencies = [\n  { name = "idna" }, # ]\n]\n\n[[package]]\nname = "fastapi"\nversion = "0.110.2"\n'},
+          FASTAPI, ("0.110.2", "uv.lock", True))
+    check(f"{mode}: pyproject extras, comments",
+          {"pyproject.toml": '[project]\ndescription = """\n[tool.x]\nfastapi = "9"\n"""\ndependencies = [\n  "httpx2>=1", # fastapi 9\n  "fastapi[s3]>=0.110", \n]\n'},
+          FASTAPI, ("0.110", "pyproject.toml", False))
+    check(f"{mode}: poetry inline table",
+          {"pyproject.toml": '[tool.poetry.dependencies]\nfastapi = { extras = ["all"], version = "^0.110.1" }\n'},
+          FASTAPI, ("0.110.1", "pyproject.toml", False))
+    for label, body in (
+        ("inline", '[dependencies]\ntokio = { version = "1.38", features = ["full"] }\n'),
+        ("table", '[dependencies.tokio]\nfeatures = ["full"]\nversion = "1.38"\n'),
+        ("target", "[target.'cfg(unix)'.dependencies]\ntokio = \"1.38\"\n"),
+        ("dotted", '[workspace.dependencies]\ntokio.version = "1.38"\n'),
+    ):
+        check(f"{mode}: Cargo {label}", {"Cargo.toml": body},
+              {"id": "/docs.rs/tokio", "name": "Tokio", "aliases": ["tokio"]},
+              ("1.38", "Cargo.toml", False))
+if real_tomllib is MISSING:
+    sys.modules.pop("tomllib", None)
+else:
+    sys.modules["tomllib"] = real_tomllib
+
 
 # upstream_latest / behind_upstream in docs output (catalog + pack stubbed).
 def docs_out(lib_extra, version):
@@ -188,6 +300,9 @@ o = docs_out({"upstream_version": "4.173.1"}, "4.173.0")
 check_eq("behind upstream", (o.get("upstream_latest"), o.get("behind_upstream")), ("4.173.1", True))
 o = docs_out({"upstream_version": "4.173.1"}, "4.173.1")
 check_eq("current with upstream", o.get("behind_upstream"), False)
+# No known project version must be visible; an explicit "latest" is a choice.
+check_eq("unknown version warns", "version unknown" in (docs_out({}, None).get("warning") or ""), True)
+check_eq("explicit latest: no warning", "warning" in docs_out({}, "latest"), False)
 o = docs_out({}, "4.173.0")
 check_eq("no upstream -> fields omitted", "upstream_latest" in o, False)
 
@@ -202,6 +317,12 @@ TQ = {"id": "/TanStack/query", "name": "TanStack Query",
 check("wrong scope @evil/react-query ignored",
       {"package.json": '{"dependencies": {"@evil/react-query": "^9.9.9"}}'},
       TQ, (None, None, False))
+TYPES_LOCK = {"package-lock.json": '{"packages": {"node_modules/@types/react": {"version": "18.3.12"}, "node_modules/react": {"version": "18.2.0"}}}'}
+check("@types/react is not react", TYPES_LOCK,
+      {"id": "/reactjs/react.dev", "name": "React", "package": "react", "package_type": "npm"},
+      ("18.2.0", "package-lock.json", True))
+check("@types/react is not react (old catalog)", TYPES_LOCK,
+      {"id": "/reactjs/react.dev", "name": "React"}, ("18.2.0", "package-lock.json", True))
 check("wrong scope @evil/query ignored",
       {"package.json": '{"dependencies": {"@evil/query": "^9.9.9"}}'},
       TQ, (None, None, False))

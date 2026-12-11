@@ -26,6 +26,7 @@ Budget: at most 3 `docs` calls per library per question (reformulate once when `
 ## Rules
 
 - Version: `match != exact` or a `warning` field → state what was actually served; never present the served API as the requested version. On major/latest mismatch against the user's version, do not write served-API code into their older project unasked — say it is not indexed, point to the official docs, or explicitly propose the upgrade.
+- `warning` starting `version unknown`: no project version was found and the latest docs were served. When writing code for a project, look up its version and re-run once with `--version` (or from the workspace folder); for general questions just name the served version.
 - Currency: `behind_upstream: true` = project behind registry latest. `version_exact: false` = manifest range, approximate. Field absent = unknown, say so instead of guessing.
 - Snapshot older than 14 days: may be outdated; prefer the official docs for fast-moving APIs.
 - `quality: weak|none` or empty sections: the index does not cover it — say so, fall back to `library.homepage`/section `url`, never invent an API. Relevant but incomplete sections: raise `--limit` once before answering.
