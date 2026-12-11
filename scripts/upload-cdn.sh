@@ -51,4 +51,28 @@ for f in catalog.json stats.json; do
     --cache-control "public, max-age=3600" >/dev/null
   echo "uploaded $f"
 done
+
+# Catalog signature last: clients fail closed until catalog + sig agree.
+"${WR[@]}" r2 object put "$BUCKET/catalog.json.sig" --file "$DIST/catalog.json.sig" --remote -y \
+  --content-type text/plain \
+  --cache-control "public, max-age=3600" >/dev/null
+echo "uploaded catalog.json.sig"
+
+# Best-effort edge purge: without it the previous catalog stays edge-cached
+# for up to its 1h TTL (browsers up to 8h), so a fresh publish can look
+# invisible. Needs Zone Cache Purge on the MIVO token — warn-only, since
+# packs + catalog are already correctly uploaded either way.
+ZONE_ID=$(curl -sS -m 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+  "https://api.cloudflare.com/client/v4/zones?name=dots.net.tr" \
+  | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s)?.result?.[0]?.id??"")}catch{console.log("")}})' || true)
+if [ -n "$ZONE_ID" ]; then
+  if curl -sS -m 30 -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
+      "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/purge_cache" \
+      -d '{"files":["https://editiocdn.dots.net.tr/catalog.json","https://editiocdn.dots.net.tr/catalog.json.sig","https://editiocdn.dots.net.tr/stats.json"]}' \
+      | grep -q '"success":true'; then
+    echo "purged catalog/stats edge cache"
+  else
+    echo "::warning::cache purge failed (MIVO token needs Zone Cache Purge); new catalog becomes visible within the 1h edge TTL"
+  fi
+fi
 echo "done: https://editiocdn.dots.net.tr/catalog.json"

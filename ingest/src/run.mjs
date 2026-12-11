@@ -6,6 +6,7 @@
  *   node ingest/src/run.mjs --only typescript,react,next.js
  *   node ingest/src/run.mjs --all [--concurrency 4] [--max-files 300]
  *   node ingest/src/run.mjs --append --only tailwind,shadcn   # new libraries, no D1 reads
+ *   node ingest/src/run.mjs --only next.js --version 15.5.0    # backfill an exact older release (multi-version)
  *
  * Env: EDITIO_CF_API_TOKEN, EDITIO_CF_ACCOUNT_ID (writes straight to D1, see d1.mjs)
  */
@@ -16,6 +17,7 @@ import { resolveVersion } from "./versions.mjs";
 import { sparseCheckout, cleanup, listFiles, resolveDocsRef } from "./source.mjs";
 import { parseDocument, doccPageToMarkdown } from "./parse.mjs";
 import { collectDoccPages } from "./docc.mjs";
+import { collectCrawlPages } from "./crawl.mjs";
 import { makePusher } from "./push.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -36,6 +38,13 @@ const maxFiles = Number(arg("max-files", 300));
 const concurrency = Number(arg("concurrency", 3));
 const limitLibs = Number(arg("limit", 0));
 const append = process.argv.includes("--append");
+// --version <ver>: ingest that exact release instead of registry latest
+// (multi-version backfill; only honest when the docs repo carries the tag —
+// HEAD/branch content is still labelled snapshot-<commit>, never the
+// requested version).
+const explicitVersionRaw = arg("version", null);
+const explicitVersion =
+  typeof explicitVersionRaw === "string" && explicitVersionRaw.trim() ? explicitVersionRaw.trim().replace(/^v/, "") : null;
 
 const sources = JSON.parse(readFileSync(join(root, "docs-sources.json"), "utf8"));
 
@@ -70,7 +79,19 @@ if (!dry && (!CF_TOKEN || !CF_ACCOUNT)) {
 
 const pusher = makePusher({ append });
 
+// Per-library accumulated-chunk cap, enforced during parsing (before the
+// D1 budget check in push): a heading-dense upstream source must fail this
+// library cleanly instead of OOMing the shared ingest process. Generous:
+// the whole index is ~76k chunks across ~170 libraries.
+const MAX_CHUNKS_PER_LIBRARY = 100_000;
+function assertChunkCap(chunks, label) {
+  if (chunks.length > MAX_CHUNKS_PER_LIBRARY) {
+    throw new Error(`${label}: ${chunks.length} chunks exceeds per-library cap ${MAX_CHUNKS_PER_LIBRARY} — refusing to publish`);
+  }
+}
+
 async function ingestDocc(src) {
+  if (explicitVersion) throw new Error(`--version is not supported for DocC source ${src.id} (no versioned ref)`);
   const t0 = Date.now();
   // DocC has no versioned repo ref to check out; label honestly as a dated snapshot.
   const version = `snapshot-${new Date().toISOString().slice(0, 10)}`;
@@ -91,8 +112,15 @@ async function ingestDocc(src) {
       urlTemplate: src.urlTemplate,
     });
     chunks.push(...parsed);
+    assertChunkCap(chunks, `DocC ${src.id}`);
   }
   const bytes = chunks.reduce((n, c) => n + c.content.length, 0);
+  // Validate BEFORE pushing: pushLibrary deletes the prior complete index
+  // in its first batch, so a zero-chunk check after the push would publish
+  // an empty ready version (the git path already guards before pushing).
+  if (!chunks.length) {
+    throw new Error(`zero chunks from DocC ${src.id} (${pages.length} pages) — refusing to publish empty index`);
+  }
   if (!dry) {
     await pusher.pushLibrary({
       library: {
@@ -112,16 +140,79 @@ async function ingestDocc(src) {
   } else {
     console.log(`    (dry) ${pages.length} docc pages -> ${chunks.length} chunks`);
   }
+  return { ok: true, name: src.name, id: src.id, version, files: pages.length, chunks: chunks.length, bytes, ms: Date.now() - t0 };
+}
+
+async function ingestCrawl(src) {
+  const t0 = Date.now();
+  // docs.rs crawls pin the crates.io version (exact label); pkg.go.dev/std
+  // has no per-release URL, so it is labelled snapshot-<date> like DocC.
+  // --version on a pkggo crawl would be a fake label: refuse it.
+  if (src.crawl.type === "pkggo-std" && explicitVersion) {
+    throw new Error(`--version is not supported for pkggo-std crawl ${src.id} (pkg.go.dev/std is not version-pinned)`);
+  }
+  const ver = await resolveVersion(src.versionSource);
+  const pinned = explicitVersion ?? (ver.version && ver.version !== "latest" ? ver.version : null);
+  const { label: version, pages } = await collectCrawlPages(src.crawl, { version: pinned });
+  const limit = Math.min(maxFiles, src.maxFiles ?? maxFiles);
+  const chunks = [];
+  for (const p of pages.slice(0, Math.max(limit, src.crawl.maxPages ?? limit))) {
+    if (p.text.trim().length < 40) continue;
+    const parsed = parseDocument({
+      text: p.text,
+      relPath: p.relPath,
+      docsPath: "",
+      repo: src.repo ?? "",
+      libraryId: src.id,
+      version,
+      urlTemplate: p.url,
+    });
+    chunks.push(...parsed);
+    assertChunkCap(chunks, `crawl ${src.id}`);
+  }
+  const bytes = chunks.reduce((n, c) => n + c.content.length, 0);
   if (!chunks.length) {
-    throw new Error(`zero chunks from DocC ${src.id} (${pages.length} pages) — refusing to publish empty index`);
+    throw new Error(`zero chunks from crawl ${src.id} (${pages.length} pages) — refusing to publish empty index`);
+  }
+  if (!dry) {
+    await pusher.pushLibrary({
+      library: {
+        id: src.id,
+        name: src.name,
+        description: src.description,
+        homepage: src.homepage,
+        license: src.license,
+        aliases: src.aliases,
+        popularity: src.popularity,
+      },
+      version,
+      major: Number(String(version).split(".")[0]) || null,
+      sourceCommit: `crawl-${new Date().toISOString().slice(0, 10)}`,
+      chunks,
+    });
+  } else {
+    console.log(`    (dry) ${pages.length} crawl pages -> ${chunks.length} chunks`);
   }
   return { ok: true, name: src.name, id: src.id, version, files: pages.length, chunks: chunks.length, bytes, ms: Date.now() - t0 };
 }
 
 async function ingestOne(src) {
-  if (src.docc) return ingestDocc(src);
+  if (src.docc) {
+    try {
+      return await ingestDocc(src);
+    } catch (e) {
+      return { ok: false, name: src.name, id: src.id, error: String(e?.message ?? e), ms: 0 };
+    }
+  }
+  if (src.crawl) {
+    try {
+      return await ingestCrawl(src);
+    } catch (e) {
+      return { ok: false, name: src.name, id: src.id, error: String(e?.message ?? e), ms: 0 };
+    }
+  }
   const t0 = Date.now();
-  const ver = await resolveVersion(src.versionSource);
+  const ver = explicitVersion ? { version: explicitVersion, ref: null } : await resolveVersion(src.versionSource);
   const registryVersion = ver.version ?? "latest";
   // Only trust a github-tags ref when the tag lives in the docs repo itself.
   const sameRepoRef =
@@ -166,6 +257,7 @@ async function ingestOne(src) {
         urlTemplate: src.urlTemplate,
       });
       chunks.push(...parsed);
+      assertChunkCap(chunks, src.repo);
     }
 
     const bytes = chunks.reduce((n, c) => n + c.content.length, 0);
@@ -213,7 +305,9 @@ await new Promise((resolve) => {
     while (active < concurrency && queue.length) {
       const src = queue.shift();
       active++;
-      ingestOne(src).then((r) => {
+      ingestOne(src)
+        .catch((e) => ({ ok: false, name: src.name, id: src.id, error: String(e?.message ?? e), ms: 0 }))
+        .then((r) => {
         active--;
         done++;
         results.push(r);
