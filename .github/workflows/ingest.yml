@@ -45,6 +45,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # GitHub disables scheduled workflows in public repos after 60 days without
+  # repo activity. Re-enabling via the API resets that timer without commits.
+  # ponytail: relies on the enable call counting as activity (same approach as
+  # keepalive-workflow's API mode). Upgrade path: dummy commit if that changes.
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/ingest.yml/enable"
+
   refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 180
