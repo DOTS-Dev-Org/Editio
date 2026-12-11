@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.svg" width="112" height="112" alt="Editio logo">
+</p>
+
 # editio
 
 <p align="center">
