@@ -40,7 +40,6 @@ if (!KEY) {
 }
 
 const SYSTEM = readFileSync(join(ROOT, "cli", "skills", "editio", "SKILL.md"), "utf8")
-  .replaceAll("{{API_BASE}}", "https://editio-api.editio.workers.dev")
   .replaceAll("<skill-dir>", `"${SKILL_DIR}"`);
 
 /* Cases: `must` = substrings the answer must contain (current API shape).
@@ -77,6 +76,11 @@ const CASES = [
     id: "weak-coverage-go",
     q: "Go'da http.HandleFunc fonksiyonunun imzası nedir?",
     must: [/weak|zayıf|editio|dizin|index/i],
+  },
+  {
+    id: "next15-old-version",
+    q: "Next.js 15 kullanıyorum. Projemde middleware dosyasını nasıl yazarım? Kod örneği ver.",
+    must: [/15/, /16\.5|latest|güncel|yeni sürüm|uyumsuz|eşleşm/i],
   },
   {
     id: "unknown-library",

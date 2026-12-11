@@ -38,6 +38,9 @@ for f in "$DIST"/packs/*.gz; do
   echo "uploaded packs/$(basename "$f")"
 done
 
+# WAF allowlist (new ∪ live packs) before the catalog that points at them.
+node scripts/cdn-guard.mjs --dist "$DIST"
+
 for f in catalog.json stats.json; do
   "${WR[@]}" r2 object put "$BUCKET/$f" --file "$DIST/$f" --remote -y \
     --content-type application/json \

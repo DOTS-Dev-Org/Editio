@@ -7,27 +7,27 @@ kullanıcıya (CLI yalnızca kurulum aracıdır), indeks ve arama arka planda
 
 Adı Latince *editio* (basım/edisyon): her yanıt hangi edisyondan geldiğini taşır.
 
-- API: <https://editio-api.editio.workers.dev>
+- Public API yok: Worker'ın public adresi kapalı (yalnızca günlük cron). Veri statik CDN'den okunur, ingest D1'e Cloudflare REST API ile doğrudan yazar.
 - İletişim / destek: <supporteditio@dots.net.tr>
 - Kapsam: **118 kütüphane** kataloğu; Rust/Go, frontend (Tailwind, shadcn/ui, Radix, TanStack Router, Redux Toolkit, Motion, Three.js, R3F, Zod), AI/ML (LangChain, LangGraph, LlamaIndex, OpenAI/Anthropic/Google SDK, MCP, Ollama, vLLM, llama.cpp, Transformers, Diffusers, Docling, Unstructured, PyMuPDF), mobil/masaüstü (SwiftUI, SwiftData, Jetpack Compose, Expo, Tauri, Avalonia), backend/altyapı (tRPC, Auth.js, Clerk, Better Auth, Stripe, Cloudflare Workers, Hono, Docker Compose, Kubernetes, Supabase, SQLAlchemy, Alembic, Mongoose, Firebase) ve medya (LiveKit Agents, Deepgram, ElevenLabs, FFmpeg) dahil
-- İndeks: **118 kütüphane · ~130K section · ~129 MB** — tamamı `editio` hesabındaki D1'de. Canlı durum: `/v1/stats`. Günlük tazeleme: GitHub Actions `refresh-index` (bkz. "Günlük tazeleme").
+- İndeks: **118 kütüphane · ~130K section · ~129 MB** — tamamı `editio` hesabındaki D1'de. Canlı durum: <https://editiocdn.dots.net.tr/stats.json>. Günlük tazeleme: GitHub Actions `refresh-index` (bkz. "Günlük tazeleme").
 - Assembly: resmî **NASM** manual kaynağı (`netwide-assembler/nasm`, BSD-2-Clause)
-- Backend: Workers + D1 (SQLite **FTS5**, harici içerik tablosu) + **Workers Cache** (tiered, global) — AI Search yok, sıfır vektör maliyeti
-- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (Dotsyazilim/Mivo hesabı, `dots.net.tr` zone'u). Statik `catalog.json`/`stats.json` + kütüphane başına immutable paketler (`packs/*.json.gz`, 118 paket ~39 MB). Cache Rules: katalog 1 saat, paketler 1 yıl; istemci katalog cache'i de 1 saat (günlük yeniden build ile uyumlu). Skill (`editio_search.py`) aramayı istemcide yapar; Worker/D1 varsayılan yolda çalışmaz — API fallback'i yalnızca `EDITIO_API_FALLBACK=1` opt-in'iyle açılır (Worker isteği cache-hit'te bile ücretli). Yenileme: günlük workflow'da otomatik (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), manuel de aynı komutlarla
-- İstemci: `SKILL.md` + `scripts/editio_search.py` / `editio_fetch.py` (CDN paketleri, lokal arama); `editio` CLI yalnızca kurulum (`setup`/`config`) içindir, veri sorgusu yapmaz
+- Backend: D1 (SQLite **FTS5**, harici içerik tablosu) + günlük bakım cron'lu Worker (public URL yok, `workers_dev = false`, `preview_urls = false`) — AI Search yok, sıfır vektör maliyeti
+- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (Dotsyazilim/Mivo hesabı, `dots.net.tr` zone'u). Statik `catalog.json`/`stats.json` + kütüphane başına immutable paketler (`packs/<10hex>.gz`, 118 paket ~39 MB). Cache Rules: katalog 1 saat, paketler 1 yıl. WAF allowlist (`scripts/cdn-guard.mjs`, `upload-cdn.sh` her publish'te katalogdan önce günceller): CDN host'unda yalnızca query'siz `GET` + `/catalog.json`, `/stats.json` ve yeni/canlı katalogdaki paket yolları geçer; HEAD, query string ve bilinmeyen path 403 — cache'i atlayıp R2 Class B faturası üretemezler. Free planda regex yok ve kural ifadesi 4096 karakterle sınırlı, bu yüzden paket adları kısa hash (~170 pakete kadar sığar, %85'te uyarı). `MIVO_CF_API_TOKEN` Zone WAF Edit yetkisi ister; istemci katalog cache'i de 1 saat (günlük yeniden build ile uyumlu). CORS: `dots.net.tr` response header kuralı CDN host'una `Access-Control-Allow-Origin: *` ekler (site demosu tarayıcıdan okur). Skill (`editio_search.py`) aramayı istemcide yapar; Worker/D1 okuma yolunda yoktur ve API fallback'i yoktur (public Worker isteği reddedilse bile ücretlidir). Yenileme: günlük workflow'da otomatik (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), manuel de aynı komutlarla
+- İstemci: `SKILL.md` + `scripts/editio_search.py` (CDN paketleri, lokal arama); `editio` CLI yalnızca kurulum (`setup`/`config`) içindir, veri sorgusu yapmaz
 - Kalite: 21 soruluk eval → **top-1 %100, top-5 %100**
 
 ```
 GitHub docs repos
-      │  ingest/  (sparse git clone → heading sectioning → D1 batch)
+      │  ingest/  (sparse git clone → heading sectioning → D1 REST batch, token'lı)
       ▼
-D1  chunks + chunks_fts (bm25)   versions   libraries/aliases
+D1  chunks + chunks_fts (bm25)   versions   libraries/aliases   (+ Worker cron: günlük bakım)
+      │  scripts/build-cdn.mjs + upload-cdn.sh (günlük, değişenler)
+      ▼
+CDN (R2 + edge cache + WAF allowlist)  catalog.json · stats.json · packs/<hash>.gz
       │
       ▼
-Worker  /v1/search /v1/versions /v1/docs /v1/section /v1/stats
-      │        (+ Workers Cache: cache hit'te Worker/D1 çalışmaz)
-      ▼
-SKILL.md + scripts  ──►  agent  (CDN paketleri, lokal arama)
+SKILL.md + editio_search.py  ──►  agent  (lokal arama)     editio_web demo (tarayıcıda arama)
 ```
 
 ## Hızlı başlangıç
@@ -59,19 +59,13 @@ python3 ~/.claude/skills/editio/scripts/editio_search.py versions "/vercel/next.
 `editio setup` sonrası ajan, kütüphane sorusunda önce `resolve`, sonra
 `docs` çağırır. Skill metni: [`cli/skills/editio/SKILL.md`](cli/skills/editio/SKILL.md).
 
-## API
+## Skill çıktısı
 
-| Endpoint | İş |
-|---|---|
-| `GET /v1/search?libraryName=&query=` | isim/alias → `libraryId` |
-| `GET /v1/libraries?q=` | indeksteki kütüphaneler |
-| `GET /v1/versions?libraryId=` | indeksli sürümler |
-| `GET /v1/docs?libraryId=&query=&version=&lang=&limit=` | arama + section döndürme |
-| `GET /v1/section?libraryId=&key=` | tek section (tam metin) |
-| `GET /v1/stats` | boyut |
-| `POST /v1/admin/ingest` | `X-Admin-Token` ile chunk yazımı |
+Public HTTP API yok (Worker'ın public adresi kapalı). Aynı JSON şekli
+`editio_search.py resolve|docs|versions` tarafından üretilir; Worker kodundaki
+`/v1/*` uçları yalnızca yerel `wrangler dev` ile dev scriptleri için çalışır.
 
-`/v1/docs` yanıtı sürüm sözleşmesini her zaman taşır:
+`docs` yanıtı sürüm sözleşmesini her zaman taşır:
 
 ```json
 {
@@ -123,7 +117,9 @@ gerekmez):
 ## Ingestion
 
 ```bash
-export EDITIO_ADMIN_TOKEN=...      # .env.ingest
+export EDITIO_CF_API_TOKEN=... EDITIO_CF_ACCOUNT_ID=...   # .env.ingest — D1 Edit + Account Analytics Read
+# Her kütüphaneden önce bu ayki D1 yazımı analytics'ten okunur; 40M satırı
+# (dahil 50M'nin %80'i) geçerse ingest durur (EDITIO_D1_WRITE_BUDGET).
 node ingest/src/run.mjs --list
 node ingest/src/run.mjs --only typescript,react --max-files 40
 node ingest/src/run.mjs --all --max-files 250 --concurrency 4
@@ -139,16 +135,23 @@ node ingest/src/check-stale.mjs [--only next.js,react]
 
 GitHub Actions workflow'u `.github/workflows/ingest.yml` her gün 03:23 UTC'de
 (`refresh-index`) `check-stale.mjs` ile geride kalanları bulur ve yalnızca
-onları yeniden ingest eder. Kurulum: repoda `EDITIO_ADMIN_TOKEN` secret'ı
-(`.env.ingest` ile aynı değer); isteğe bağlı `INGEST_LIMIT` repo variable'ı
-günlük kütüphane sayısını sınırlar (varsayılan 40). Kalanlar ertesi gün işlenir.
+onları yeniden ingest eder. Kurulum: repoda `EDITIO_CF_API_TOKEN` (D1 Edit +
+Account Analytics Read) ve `EDITIO_CF_ACCOUNT_ID` secret'ları
+(`.env.ingest` ile aynı değerler); isteğe bağlı `INGEST_LIMIT` repo variable'ı
+günlük kütüphane sayısını sınırlar (varsayılan 25). `check-stale.mjs` stale
+kütüphaneleri en eski indeksli önce sıralar; limit aşılırsa kalanlar ertesi
+gün işlenir.
+Sürüm etiketi olmayan (HEAD/branch snapshot) kaynaklarda 7 günden yeni indeks,
+HEAD oynamış olsa bile stale sayılmaz; yeniden ingest kütüphane başına haftada
+en fazla bir kez olur.
 
 Ingest'in hemen ardından workflow CDN'i de tazeler: `build-cdn.mjs
 --seed-from-cdn` canlı paketleri indirip yalnızca sürümü değişen
 kütüphaneleri D1'den yeniden export eder, `upload-cdn.sh` paketleri +
-kataloğu (son) R2'ye yükler. Böylece CDN, D1'in gerisinde kalmaz; adım,
-o gün stale çıkmasa da çalışır (önceki günkü başarısız publish kendini
-iyileştirir). Gerekli ek secret'lar (yerel multi-account bootstrap'taki
+kataloğu (son) R2'ye yükler. Publish adımları yalnızca o gün ingest bir şey
+değiştirdiyse çalışır; değişim olmayan günlerde tüm paketleri yeniden yüklemek
+israftır. Önceki günkü başarısız publish, Pazartesi 04:23 UTC'deki haftalık
+self-heal koşusunda (veya manuel `workflow_dispatch` ile) kendini iyileştirir. Gerekli ek secret'lar (yerel multi-account bootstrap'taki
 değerlerle aynı isimler): `EDITIO_CF_API_TOKEN` / `EDITIO_CF_ACCOUNT_ID`
 (editio hesabı, D1 okuma) ve `MIVO_CF_API_TOKEN` / `MIVO_CF_ACCOUNT_ID`
 (Mivo hesabı, R2 yazma). Secret'lar yoksa CDN adımları `::warning::` ile
@@ -299,13 +302,12 @@ Her yanıt `license` + `source_url` döndürür. Lisansı belirsiz kaynak indeks
 ```bash
 source ~/.config/dots-infra/cloudflare-multi-account.zsh
 wr-editio d1 execute DB -c worker/wrangler.toml --remote --file=./schema.sql   # ilk kurulum
-cd worker && wr-editio deploy
-printf '%s' "$ADMIN_TOKEN" | wr-editio secret put ADMIN_TOKEN
+cd worker && wr-editio deploy   # public URL yok; yalnızca cron tetikleyicisi
 ```
 
 - Hesap: `EDITIO_CF_ACCOUNT_ID` (`wr-editio`).
 - D1: `editio` → `1f3a7fb8-7c3a-4d15-bc98-c18675f1133b` (komutlar `DB` binding'i + `database_id` ile çalışır)
-- Worker: `editio-api` → <https://editio-api.editio.workers.dev>
+- Worker: `editio-api` — public adresi kapalı (`workers_dev = false`, `preview_urls = false`), yalnızca `7 0 * * *` cron'u. Dev scriptleri (`eval`, `probe`, `check-format`, `verify:new`) yerel `cd worker && npx wrangler dev` (remote D1 binding) üzerinde `http://localhost:8787` ile çalışır.
 - CDN yenileme (ingest sonrası):
 
   ```bash
@@ -323,7 +325,7 @@ printf '%s' "$ADMIN_TOKEN" | wr-editio secret put ADMIN_TOKEN
   sunuyor; hiçbir istemci oraya bakmıyor. Eski hesapta silinmeli
   (`wr-context7 delete <worker-name>`, ad eski hesap worker listesinde) —
   eski D1 yedeği durabilir.
-- Secret: `ADMIN_TOKEN` (yalnızca ingest için). Public okuma anahtarsız, API key yok.
+- Worker secret'ı `ADMIN_TOKEN` artık kullanılmıyor (admin uçları kaldırıldı); silinebilir: `wr-editio secret delete ADMIN_TOKEN`.
 - D1 ücretsiz planı **günlük 5M satır okuma + 100K satır yazma** kotasına sahiptir.
   İndeks `editio` hesabına **tam olarak taşındı** (109/109 kütüphane, 581 alias,
   131.003 chunk; `chunks` + `chunks_fts` sayıları, toplam içerik baytı ve
@@ -337,8 +339,7 @@ printf '%s' "$ADMIN_TOKEN" | wr-editio secret put ADMIN_TOKEN
   `node ingest/src/run.mjs --only tailwind,stripe/stripe-node --max-files 300`
   komutu içeriği tamamen tazeler.
 - Worker cron'u `7 0 * * *` UTC'de aynı bakımı otomatik çalıştırır
-  (`[triggers] crons`). Manuel tetikleme:
-  `curl -X POST -H "x-admin-token: $ADMIN_TOKEN" https://editio-api.editio.workers.dev/v1/admin/maintenance`
+  (`[triggers] crons`). Manuel tetikleme: `scripts/d1-maintenance.sql` (yukarıdaki komut).
 - Kota sıfırlandıktan sonra 54 yeni kaynağı canlı doğrula:
   `npm run verify:new` (her kütüphane için örnek sorgu + `quality` + section sayısı).
   Yerel denemek için: `npm run verify:new -- --api http://127.0.0.1:8788 --only swiftui,pydantic`.

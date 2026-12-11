@@ -14,7 +14,9 @@ const argOf = (name, fallback) => {
   const i = argv.indexOf(`--${name}`);
   return i === -1 ? fallback : argv[i + 1];
 };
-const API = (argOf("api", process.env.EDITIO_API || "https://editio-api.editio.workers.dev")).replace(/\/+$/, "");
+// Default API = local `cd worker && npx wrangler dev` (remote D1 binding): the
+// Worker has no public URL any more, so these dev checks run against a local dev server.
+const API = (argOf("api", process.env.EDITIO_API || "http://localhost:8787")).replace(/\/+$/, "");
 const ONLY = (argOf("only", "") || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 const CASES = [

@@ -4,15 +4,13 @@
 The catalog and per-library packs are static files behind Cloudflare zone
 cache, so resolving/searching costs no Worker or D1 invocation. Packs are
 immutable (version in the filename) and cached under ~/.editio/cdn/ forever;
-the catalog is refreshed hourly (and immediately on a miss). There is NO
-automatic API fallback: a Worker request is billed even on a Workers Cache
-hit (see worker/wrangler.toml), so editio_fetch.py is only consulted when
-the user opts in with EDITIO_API_FALLBACK=1 (or "apiFallback": true in
-~/.editio/config.json); otherwise a CDN failure is a hard error.
+the catalog is refreshed hourly (and immediately on a miss). The CDN is the
+only data source — there is no public API (the Worker has no public URL), so
+a CDN failure is a hard error and the agent falls back to official docs.
 
 Usage:
   editio_search.py resolve <library name>
-  editio_search.py docs <libraryId> <query> [--version X] [--lang Y] [--limit N]
+  editio_search.py docs <libraryId> <query> [--version X] [--lang Y] [--limit N] [--strict-version]
   editio_search.py versions <libraryId>
 Output shape mirrors the /v1/search, /v1/docs and /v1/versions JSON APIs.
 Scoring/normalization are ports of worker/src/index.ts (simplified: local
@@ -24,14 +22,11 @@ import json
 import math
 import os
 import re
-import subprocess
 import sys
+import ssl
 import time
 import urllib.request
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import editio_fetch as ef  # noqa: E402  (ssl_context, load_config, cache constants)
 
 CDN_DEFAULT = "https://editiocdn.dots.net.tr"
 CDN_DIR = Path.home() / ".editio" / "cdn"
@@ -51,7 +46,27 @@ STOPWORDS = set(
 
 
 def cfg():
-    return ef.load_config()
+    try:
+        return json.loads((Path.home() / ".editio" / "config.json").read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def ssl_context():
+    ctx = ssl.create_default_context()
+    # python.org macOS builds point openssl_cafile at a bundled cert.pem that
+    # only exists after running "Install Certificates.command"; when it is
+    # missing, fall back to the OS CA bundle instead of failing verification.
+    paths = ssl.get_default_verify_paths()
+    cafile = paths.cafile or paths.openssl_cafile
+    if cafile and not Path(cafile).exists():
+        for cand in ("/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt",
+                     "/etc/pki/tls/certs/ca-bundle.crt", "/opt/homebrew/etc/openssl@3/cert.pem",
+                     "/usr/local/etc/openssl@3/cert.pem"):
+            if Path(cand).exists():
+                ctx.load_verify_locations(cafile=cand)
+                break
+    return ctx
 
 
 def cdn_base():
@@ -60,7 +75,7 @@ def cdn_base():
 
 def get_bytes(url):
     req = urllib.request.Request(url, headers={"accept": "application/json", "user-agent": "editio-fetch/1.0"})
-    ctx = ef.ssl_context() if url.startswith("https") else None
+    ctx = ssl_context() if url.startswith("https") else None
     with urllib.request.urlopen(req, timeout=30, context=ctx) as res:
         return res.read()
 
@@ -70,30 +85,7 @@ def fail(msg):
     sys.exit(1)
 
 
-def api_fallback_allowed():
-    env = os.environ.get("EDITIO_API_FALLBACK")
-    if env is not None:
-        return env not in ("", "0")
-    return bool(cfg().get("apiFallback"))
-
-
-def api_fallback(path, params, reason="CDN unreachable"):
-    """Opt-in only: delegate to editio_fetch.py (UA/SSL/cache in one place).
-
-    Off by default because every Worker request is billed, cache hit or not.
-    A catalog miss is not a fallback case either: after one forced catalog
-    refresh the API (same D1) would only repeat the miss.
-    """
-    if not api_fallback_allowed():
-        fail(f"{reason}; library data is served from the CDN only — "
-             "API fallback is disabled (set EDITIO_API_FALLBACK=1 to opt in); "
-             "check https://editiocdn.dots.net.tr/catalog.json or EDITIO_CDN")
-    cmd = [sys.executable, str(Path(__file__).resolve().parent / "editio_fetch.py"), path]
-    cmd += [f"{k}={v}" for k, v in params.items() if v not in (None, "")]
-    p = subprocess.run(cmd, capture_output=True)
-    sys.stdout.buffer.write(p.stdout)
-    sys.stderr.buffer.write(p.stderr)
-    sys.exit(p.returncode)
+CDN_DOWN = "CDN unreachable (check https://editiocdn.dots.net.tr/catalog.json or EDITIO_CDN); fall back to the official docs"
 
 
 def load_catalog(force=False):
@@ -582,7 +574,7 @@ def cmd_resolve(name):
     try:
         catalog = load_catalog()
     except Exception:
-        api_fallback("/v1/search", {"libraryName": name}, reason="CDN catalog unreachable")
+        fail(CDN_DOWN)
     if not resolve_candidates(catalog, name):
         # Cached catalog may predate a newly added library: refresh once.
         try:
@@ -594,7 +586,9 @@ def cmd_resolve(name):
         libs.append({
             "id": lib["id"], "name": lib["name"], "description": lib.get("description"),
             "homepage": lib.get("homepage"), "license": lib.get("license"),
-            "latest_version": lib.get("latest_version"), "score": score,
+            "latest_version": lib.get("latest_version"),
+            **({"upstream_latest": lib["upstream_version"]} if lib.get("upstream_version") else {}),
+            "score": score,
         })
     print_json({"ok": True, "query": name, "libraries": libs})
 
@@ -603,7 +597,7 @@ def cmd_versions(library_id):
     try:
         catalog = load_catalog()
     except Exception:
-        api_fallback("/v1/versions", {"libraryId": library_id}, reason="CDN catalog unreachable")
+        fail(CDN_DOWN)
     lib, _ = find_library(catalog, library_id)
     if not lib:
         try:
@@ -623,22 +617,317 @@ def cmd_versions(library_id):
     })
 
 
-def cmd_docs(library_id, query, version, lang, limit):
+# ------------------------------------------------- manifest version detect
+# ponytail: lockfile (exact) beats manifest range in the same dir; nearest
+# dir wins. Ancestors walked to the .git root (no .git = filesystem root).
+# YAML lockfiles (yarn Berry/pnpm) not parsed — no stdlib YAML; upgrade path
+# is a tolerant line parser if those prove common in the wild.
+
+def _clean_req_version(raw):
+    if isinstance(raw, dict):
+        raw = raw.get("version") or ""
+    m = re.search(r"(\d+(?:\.\d+){0,2}(?:[-+][0-9A-Za-z.-]+)?)", str(raw or ""))
+    return m.group(1) if m else None
+
+
+def _norm_name(s):
+    return re.sub(r"\s+", "-", str(s or "").strip().lower().replace("_", "-")).lstrip("@")
+
+
+def _dep_names(lib):
+    lid = _norm_name(str(lib.get("id") or "").lstrip("/"))
+    names = {lid, lid.rsplit("/", 1)[-1]}
+    if lib.get("name"):
+        names.add(_norm_name(lib["name"]))
+    for a in lib.get("aliases") or []:
+        names.add(_norm_name(a))
+    # Canonical registry package name (catalog `package`/`versionSource`),
+    # e.g. npm "@tanstack/react-query" — the only reliable scoped match.
+    vs = lib.get("versionSource") if isinstance(lib.get("versionSource"), dict) else {}
+    pkg = lib.get("package") or vs.get("package")
+    ptype = lib.get("package_type") or vs.get("type")
+    if pkg and ptype not in ("static", "github-tags"):
+        names.add(_norm_name(pkg))
+    return {n for n in names if n}
+
+
+def _name_hit(dep, names, lid):
+    scoped = str(dep or "").strip().startswith("@")
+    d = _norm_name(dep)
+    if not d:
+        return False
+    if d in names:
+        return True
+    # Scoped fallback for pre-`package` catalogs: @scope/react-query vs the
+    # "react query" alias. Canonical `package` names match exactly above.
+    if scoped and d.rsplit("/", 1)[-1] in names:
+        return True
+    # path-style deps (Go modules): github.com/gin-gonic/gin ends with the id
+    return bool(lid) and (d == lid or d.endswith("/" + lid))
+
+
+def _lockfile_versions(dirpath, names, lid):
+    """Exact locked (version, source) or None. JSON/TOML stdlib parsers only."""
+    import json as _json
+
+    p = Path(dirpath) / "package-lock.json"
+    if p.exists():
+        try:
+            data = _json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            data = None
+        if isinstance(data, dict):
+            pkgs = data.get("packages")
+            if isinstance(pkgs, dict) and pkgs:
+                best = None  # (node_modules depth, version): shallowest wins
+                for key, meta in pkgs.items():
+                    if not key or not isinstance(meta, dict) or "node_modules/" not in key:
+                        continue
+                    dep = key.rsplit("node_modules/", 1)[-1]
+                    if not _name_hit(dep, names, lid):
+                        continue
+                    v = _clean_req_version(meta.get("version"))
+                    if v:
+                        depth = key.count("node_modules/")
+                        if best is None or depth < best[0]:
+                            best = (depth, v)
+                if best:
+                    return best[1], "package-lock.json"
+            deps = data.get("dependencies")  # lockfile v1: nested tree
+            if isinstance(deps, dict):
+                stack = [deps]
+                while stack:
+                    for dep, meta in stack.pop().items():
+                        if not isinstance(meta, dict):
+                            continue
+                        if _name_hit(dep, names, lid):
+                            v = _clean_req_version(meta.get("version"))
+                            if v:
+                                return v, "package-lock.json"
+                        sub = meta.get("dependencies")
+                        if isinstance(sub, dict):
+                            stack.append(sub)
+    p = Path(dirpath) / "composer.lock"
+    if p.exists():
+        try:
+            data = _json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            data = None
+        if isinstance(data, dict):
+            for sec in ("packages", "packages-dev"):
+                for meta in data.get(sec) or []:
+                    if isinstance(meta, dict) and _name_hit(meta.get("name", ""), names, lid):
+                        v = _clean_req_version(meta.get("version"))
+                        if v:
+                            return v, "composer.lock"
+    p = Path(dirpath) / "Pipfile.lock"
+    if p.exists():
+        try:
+            data = _json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            data = None
+        if isinstance(data, dict):
+            for sec in ("default", "develop"):
+                for dep, meta in (data.get(sec) or {}).items():
+                    if _name_hit(dep, names, lid):
+                        v = _clean_req_version((meta or {}).get("version") if isinstance(meta, dict) else meta)
+                        if v:
+                            return v, "Pipfile.lock"
+    try:
+        import tomllib
+    except Exception:
+        return None
+    # Cargo.lock / poetry.lock / uv.lock share the [[package]] name+version shape.
+    # ponytail: duplicate versions of one dep in a lock — first entry wins.
+    for fname in ("Cargo.lock", "poetry.lock", "uv.lock"):
+        p = Path(dirpath) / fname
+        if not p.exists():
+            continue
+        try:
+            data = tomllib.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        for meta in data.get("package") or []:
+            if isinstance(meta, dict) and _name_hit(meta.get("name", ""), names, lid):
+                v = _clean_req_version(meta.get("version"))
+                if v:
+                    return v, fname
+    return None
+
+
+def _installed_version(dirpath, names, lid):
+    """Exact installed npm version from node_modules/<dep>/package.json, or None.
+
+    Only deps declared in this dir's package.json are considered, so a stray
+    transitive package never wins. Covers projects with no committed lockfile.
+    # ponytail: npm/yarn-classic/pnpm node_modules only; Python site-packages
+    # and vendored Go/Cargo trees not read — upgrade path: importlib.metadata
+    # when the active interpreter is the project venv.
+    """
+    import json as _json
+
+    p = Path(dirpath) / "package.json"
+    if not p.exists():
+        return None
+    try:
+        data = _json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    if not isinstance(data, dict):
+        return None
+    for sec in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+        for dep in (data.get(sec) or {}):
+            if not _name_hit(dep, names, lid) or ".." in dep or dep.startswith("/"):
+                continue
+            meta = Path(dirpath) / "node_modules" / dep / "package.json"
+            try:
+                v = _clean_req_version(_json.loads(meta.read_text(encoding="utf-8")).get("version"))
+            except Exception:
+                continue
+            if v:
+                return v, f"node_modules/{dep}"
+    return None
+
+
+def _manifest_versions(dirpath, names, lid):
+    """Yield (version, source) for the first dep in this dir matching names."""
+    import json as _json
+
+    def scan_map(mapping, source):
+        for dep, raw in (mapping or {}).items():
+            if _name_hit(dep, names, lid):
+                v = _clean_req_version(raw)
+                if v:
+                    return v, source
+        return None
+
+    for fname, sections in (
+        ("package.json", ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies")),
+        ("composer.json", ("require", "require-dev")),
+    ):
+        p = Path(dirpath) / fname
+        if p.exists():
+            try:
+                data = _json.loads(p.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            for sec in sections:
+                hit = scan_map(data.get(sec), fname)
+                if hit:
+                    return hit
+    req = Path(dirpath) / "requirements.txt"
+    if req.exists():
+        for line in req.read_text(encoding="utf-8", errors="replace").splitlines():
+            m = re.match(r"\s*([A-Za-z0-9_.-]+)\s*(?:[>=<~=!]+|\s+)\s*([^\s;#]+)", line)
+            if m and _name_hit(m.group(1), names, lid):
+                v = _clean_req_version(m.group(2))
+                if v:
+                    return v, "requirements.txt"
+    gomod = Path(dirpath) / "go.mod"
+    if gomod.exists():
+        for line in gomod.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = re.sub(r"^\s*require\s+", "", line)
+            m = re.match(r"\s*(\S+)\s+(v\d+\S*)", line)
+            if m and _name_hit(m.group(1), names, lid):
+                v = _clean_req_version(m.group(2))
+                if v:
+                    return v, "go.mod"
+    try:
+        import tomllib
+    except Exception:
+        return None
+    for fname in ("pyproject.toml", "Cargo.toml"):
+        p = Path(dirpath) / fname
+        if not p.exists():
+            continue
+        try:
+            data = tomllib.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        deps = list(((data.get("project") or {}).get("dependencies") or []))
+        poetry = ((data.get("tool") or {}).get("poetry") or {}).get("dependencies") or {}
+        hit = scan_map(poetry, fname)
+        if hit:
+            return hit
+        for dep in deps:
+            m = re.match(r"\s*([A-Za-z0-9_.-]+)", str(dep))
+            if m and _name_hit(m.group(1), names, lid):
+                v = _clean_req_version(str(dep)[m.end():])
+                if v:
+                    return v, fname
+
+        def walk_tables(node):
+            if isinstance(node, dict):
+                if "dependencies" in node and isinstance(node["dependencies"], dict):
+                    hit = scan_map(node["dependencies"], fname)
+                    if hit:
+                        return hit
+                for child in node.values():
+                    r = walk_tables(child)
+                    if r:
+                        return r
+            return None
+
+        hit = walk_tables(data)
+        if hit:
+            return hit
+    return None
+
+
+def detect_manifest_version(lib):
+    """(version, source, exact) for lib in cwd..git-root, or (None, None, False).
+
+    exact=True for lockfiles and installed node_modules (pinned/resolved);
+    manifest hits are
+    declared ranges cleaned to their first number, so exact=False.
+    """
+    lid = _norm_name(str(lib.get("id") or "").lstrip("/"))
+    names = _dep_names(lib)
+    try:
+        cwd = Path.cwd()
+    except Exception:
+        return None, None, False
+    dirs = []
+    for dirpath in [cwd, *cwd.parents]:
+        dirs.append(dirpath)
+        if (dirpath / ".git").exists():
+            break
+    for dirpath in dirs:
+        hit = _lockfile_versions(dirpath, names, lid)
+        if hit:
+            return hit[0], hit[1], True
+        hit = _installed_version(dirpath, names, lid)
+        if hit:
+            return hit[0], hit[1], True
+        hit = _manifest_versions(dirpath, names, lid)
+        if hit:
+            return hit[0], hit[1], False
+    return None, None, False
+
+
+def cmd_docs(library_id, query, version, lang, limit, strict=False):
     try:
         catalog = load_catalog()
         lib, resolved_from = find_library(catalog, library_id)
         if not lib:
             # Cached catalog may predate a newly added library: refresh once
-            # before giving up (API fallback is opt-in, see api_fallback).
+            # before giving up.
             catalog = load_catalog(force=True)
             lib, resolved_from = find_library(catalog, library_id)
         if not lib:
-            api_fallback("/v1/docs", {"libraryId": library_id, "query": query, "version": version, "lang": lang, "limit": limit},
-                         reason=f"library not in CDN catalog: {library_id}")
+            fail(f"library_not_found: {library_id} is not in the CDN catalog")
         pack = load_pack(lib)
     except Exception:
-        api_fallback("/v1/docs", {"libraryId": library_id, "query": query, "version": version, "lang": lang, "limit": limit},
-                     reason="CDN unreachable")
+        fail(CDN_DOWN)
+
+    # Versionless calls inherit the declared version from the project
+    # manifest/lockfile (package.json, pyproject.toml, ...) in
+    # cwd..git-root, so an agent that forgets --version still gets an
+    # honest requested_version and match instead of silently serving latest.
+    version_source = "explicit" if version else None
+    version_exact = bool(version)
+    if not version:
+        version, version_source, version_exact = detect_manifest_version(lib)
 
     served = pack["version"]
     req = (version or "").strip().lstrip("v")
@@ -653,9 +942,29 @@ def cmd_docs(library_id, query, version, lang, limit):
             elif pw and ps and pw[0] == ps[0]:
                 match = "major"
 
-    top, quality = run_search(pack["sections"], query, lang, limit)
+    # Registry latest (npm/PyPI/crates/... at CDN build time) — lets the agent
+    # judge package currency, which served_version (docs) cannot for snapshots.
+    upstream = lib.get("upstream_version")
+    behind = None
+    if upstream and req and parse_version(req) and parse_version(upstream):
+        behind = cmp_version(req, upstream) < 0
+
+    # --strict-version: refuse (ok:false, exit 1, no sections) unless the
+    # served pack is exactly the requested version — unknown version counts
+    # as mismatch, so latest-research queries must omit the flag.
+    strict_fail = bool(strict) and match != "exact"
+    warning = None
+    if version and match != "exact":
+        warning = f"version mismatch: requested {version}, served {served} (match={match}); do not present the served API as the requested version"
+    elif strict_fail:
+        warning = f"strict version: no requested version known, served {served} (match={match}); refusing to serve"
+
+    if strict_fail:
+        top, quality, out = [], "none", []
+    else:
+        top, quality = run_search(pack["sections"], query, lang, limit)
     budget = MAX_TOTAL_CHARS
-    out = []
+    out = out if strict_fail else []
     for s in top:
         full = normalize_content(s.get("content"))
         cap = max(0, min(MAX_SECTION_CHARS, budget))
@@ -679,20 +988,27 @@ def cmd_docs(library_id, query, version, lang, limit):
     for sec in out:
         sec["version"] = served
     print_json({
-        "ok": True,
+        "ok": not strict_fail,
         "library": {"id": lib["id"], "name": lib["name"], "homepage": lib.get("homepage"), "license": lib.get("license")},
         **({"resolved_from": resolved_from} if resolved_from else {}),
+        **({"error": f"strict-version: requested {version or 'unknown'}, served {served} (match={match}); refusing to serve mismatched docs"} if strict_fail else {}),
         "requested_version": version or None,
+        "version_source": version_source,
+        "version_exact": version_exact,
+        **({"warning": warning} if warning else {}),
         "served_version": served,
         "indexed_at": pack.get("indexed_at"),
         "source_commit": pack.get("source_commit"),
         "match": match,
+        **({"upstream_latest": upstream, "behind_upstream": behind} if upstream else {}),
         "available_versions": sorted_versions(lib)[:10],
         "query": query,
         "quality": quality,
         "sections": out,
         "source": "cdn-pack",
     })
+    if strict_fail:
+        sys.exit(1)
 
 
 def main(argv):
@@ -714,7 +1030,7 @@ def main(argv):
             fail("usage: editio_search.py versions <libraryId>")
         cmd_versions(rest[0])
     elif cmd == "docs":
-        flags = {"version": None, "lang": None, "limit": 5}
+        flags = {"version": None, "lang": None, "limit": 5, "strict": False}
         pos = []
         i = 0
         while i < len(rest):
@@ -731,16 +1047,22 @@ def main(argv):
             elif a.startswith("--limit="):
                 flags["limit"] = a.split("=", 1)[1]
                 i += 1
+            elif a == "--strict-version":
+                flags["strict"] = True
+                i += 1
+            elif a.startswith("--strict-version="):
+                flags["strict"] = a.split("=", 1)[1].strip().lower() not in ("", "0", "false", "no")
+                i += 1
             else:
                 pos.append(a)
                 i += 1
         if len(pos) < 2:
-            fail("usage: editio_search.py docs <libraryId> <query> [--version X] [--lang Y] [--limit N]")
+            fail("usage: editio_search.py docs <libraryId> <query> [--version X] [--lang Y] [--limit N] [--strict-version]")
         try:
             limit = min(10, max(1, int(flags["limit"]) or 5))
         except Exception:
             limit = 5
-        cmd_docs(pos[0], " ".join(pos[1:]), flags["version"] or None, flags["lang"] or None, limit)
+        cmd_docs(pos[0], " ".join(pos[1:]), flags["version"] or None, flags["lang"] or None, limit, strict=flags["strict"])
     else:
         print(f"unknown command: {cmd}", file=sys.stderr)
         return 2

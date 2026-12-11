@@ -6,7 +6,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 set -a; . ./.env.ingest; set +a
-: "${EDITIO_ADMIN_TOKEN:?missing EDITIO_ADMIN_TOKEN in .env.ingest}"
+: "${EDITIO_CF_API_TOKEN:?missing EDITIO_CF_API_TOKEN in .env.ingest}"
+: "${EDITIO_CF_ACCOUNT_ID:?missing EDITIO_CF_ACCOUNT_ID in .env.ingest}"
 
 APPEND_FLAG=""
 if [ "${APPEND:-0}" = "1" ]; then

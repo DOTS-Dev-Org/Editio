@@ -2583,6 +2583,93 @@
     "enabled": true
   },
   {
+    "id": "/cloudflare/d1",
+    "name": "Cloudflare D1",
+    "aliases": [
+      "cloudflare d1",
+      "d1",
+      "d1 database"
+    ],
+    "repo": "cloudflare/cloudflare-docs",
+    "docsPath": "src/content/docs/d1",
+    "include": [
+      "**/*.md",
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "**/changelog/**"
+    ],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "static"
+    },
+    "homepage": "https://developers.cloudflare.com/d1/",
+    "urlTemplate": "https://developers.cloudflare.com/d1/{page}",
+    "maxFiles": 300,
+    "description": "Serverless SQLite database for Cloudflare Workers.",
+    "notes": "Official Cloudflare docs source (d1): Workers binding API (prepare/bind/batch/exec), SQL, migrations, Wrangler d1 commands, limits.",
+    "popularity": 60,
+    "enabled": true
+  },
+  {
+    "id": "/cloudflare/kv",
+    "name": "Cloudflare Workers KV",
+    "aliases": [
+      "cloudflare kv",
+      "workers kv",
+      "kv namespace"
+    ],
+    "repo": "cloudflare/cloudflare-docs",
+    "docsPath": "src/content/docs/kv",
+    "include": [
+      "**/*.md",
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "**/changelog/**"
+    ],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "static"
+    },
+    "homepage": "https://developers.cloudflare.com/kv/",
+    "urlTemplate": "https://developers.cloudflare.com/kv/{page}",
+    "maxFiles": 300,
+    "description": "Global low-latency key-value store for Cloudflare Workers.",
+    "notes": "Official Cloudflare docs source (kv): binding API (get/put/list/delete), namespaces, Wrangler kv commands, limits.",
+    "popularity": 60,
+    "enabled": true
+  },
+  {
+    "id": "/cloudflare/r2",
+    "name": "Cloudflare R2",
+    "aliases": [
+      "cloudflare r2",
+      "r2",
+      "r2 storage"
+    ],
+    "repo": "cloudflare/cloudflare-docs",
+    "docsPath": "src/content/docs/r2",
+    "include": [
+      "**/*.md",
+      "**/*.mdx"
+    ],
+    "exclude": [
+      "**/changelog/**"
+    ],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "static"
+    },
+    "homepage": "https://developers.cloudflare.com/r2/",
+    "urlTemplate": "https://developers.cloudflare.com/r2/{page}",
+    "maxFiles": 300,
+    "description": "S3-compatible object storage without egress fees, with a Workers binding.",
+    "notes": "Official Cloudflare docs source (r2): Workers binding API, S3 compatibility, presigned URLs, Wrangler r2 commands.",
+    "popularity": 60,
+    "enabled": true
+  },
+  {
     "id": "/honojs/hono",
     "name": "Hono",
     "aliases": [

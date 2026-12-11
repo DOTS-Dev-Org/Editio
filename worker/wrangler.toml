@@ -1,7 +1,12 @@
 name = "editio-api"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
-workers_dev = true
+# No public URL: the Worker runs only its daily cron (D1 maintenance). Every
+# request to a public Worker URL is billed even when rejected, so there is none.
+# Ingest writes D1 over the Cloudflare REST API (ingest/src/d1.mjs); clients
+# read the static CDN. Local dev: `npx wrangler dev` (remote D1 binding below).
+workers_dev = false
+preview_urls = false
 
 [observability]
 enabled = true
@@ -20,3 +25,4 @@ crons = ["7 0 * * *"]
 binding = "DB"
 database_name = "editio"
 database_id = "1f3a7fb8-7c3a-4d15-bc98-c18675f1133b"
+remote = true # `wrangler dev` queries the real D1 (dev scripts); no effect on deploy

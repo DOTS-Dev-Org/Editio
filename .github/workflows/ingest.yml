@@ -4,23 +4,32 @@ name: refresh-index
 # against upstream (registry version / docs HEAD sha) and only stale
 # libraries are cloned, parsed and pushed. The Worker cron (00:07 UTC) only
 # does D1 maintenance; this is the job that actually pulls fresh docs.
-# Requires repo secret EDITIO_ADMIN_TOKEN (same value as .env.ingest locally).
-# Optional repo variable INGEST_LIMIT caps libraries per run (D1 free-tier
-# daily write quota); remaining stale libraries are picked up next day.
+# Writes go straight to D1 over the Cloudflare REST API (ingest/src/d1.mjs);
+# the Worker has no public endpoint. Requires repo secrets EDITIO_CF_API_TOKEN
+# (D1 Edit + Account Analytics Read, for the monthly write-budget guard) and
+# EDITIO_CF_ACCOUNT_ID.
+# Optional repo variable INGEST_LIMIT caps libraries per run (default 25,
+# D1 free-tier daily write quota margin); check-stale orders stale libraries
+# oldest-indexed first, so the cap ingests the longest-behind first and
+# remaining stale libraries are picked up next day.
 #
 # After ingest, the CDN packs are rebuilt from D1 and re-uploaded to R2
 # (scripts/build-cdn.mjs --seed-from-cdn + scripts/upload-cdn.sh), so the
 # static CDN clients search never lags the D1 index. Seeding downloads the
 # currently published packs first, so only changed libraries are re-exported
-# from D1. This needs four more repo secrets (same names/values as the local
-# cloudflare-multi-account bootstrap):
-#   EDITIO_CF_API_TOKEN / EDITIO_CF_ACCOUNT_ID  (editio account: D1 read)
-#   MIVO_CF_API_TOKEN / MIVO_CF_ACCOUNT_ID      (Mivo account: R2 put)
+# from D1. The publish steps run only when ingest changed something (plus the
+# weekly Monday self-heal run below and manual dispatches): on no-change days
+# re-uploading every pack is pure waste. This needs two more repo secrets
+# (same names/values as the local cloudflare-multi-account bootstrap):
+#   MIVO_CF_API_TOKEN / MIVO_CF_ACCOUNT_ID      (Mivo account: R2 put + dots.net.tr Zone WAF Edit for cdn-guard)
 # Without them the CDN steps are skipped with a workflow warning.
 
 on:
   schedule:
     - cron: "23 3 * * *"
+    # Weekly self-heal: forces a CDN publish even if that day's check finds
+    # nothing stale (e.g. a previous publish failed and nothing changed since).
+    - cron: "23 4 * * 1"
   workflow_dispatch:
     inputs:
       only:
@@ -40,19 +49,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      EDITIO_ADMIN_TOKEN: ${{ secrets.EDITIO_ADMIN_TOKEN }}
-      EDITIO_API: https://editio-api.editio.workers.dev
-      INGEST_LIMIT: ${{ vars.INGEST_LIMIT || '40' }}
+      EDITIO_CF_API_TOKEN: ${{ secrets.EDITIO_CF_API_TOKEN }}
+      EDITIO_CF_ACCOUNT_ID: ${{ secrets.EDITIO_CF_ACCOUNT_ID }}
+      INGEST_LIMIT: ${{ vars.INGEST_LIMIT || '25' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - name: Require admin token secret
+      - name: Require D1 secrets
         run: |
-          if [ -z "$EDITIO_ADMIN_TOKEN" ]; then
-            echo "::error::EDITIO_ADMIN_TOKEN secret is not set (Settings > Secrets > Actions)"
+          if [ -z "$EDITIO_CF_API_TOKEN" ] || [ -z "$EDITIO_CF_ACCOUNT_ID" ]; then
+            echo "::error::EDITIO_CF_API_TOKEN / EDITIO_CF_ACCOUNT_ID secrets are not set (Settings > Secrets > Actions)"
             exit 1
           fi
 
@@ -72,27 +81,25 @@ jobs:
 
       - id: cdnsecrets
         env:
-          EDITIO_CF_API_TOKEN: ${{ secrets.EDITIO_CF_API_TOKEN }}
           MIVO_CF_API_TOKEN: ${{ secrets.MIVO_CF_API_TOKEN }}
         run: |
-          if [ -n "$EDITIO_CF_API_TOKEN" ] && [ -n "$MIVO_CF_API_TOKEN" ]; then
+          if [ -n "$MIVO_CF_API_TOKEN" ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::CDN rebuild skipped: EDITIO_CF_API_TOKEN / MIVO_CF_API_TOKEN secrets are not set — the CDN will lag D1 until they are added (Settings > Secrets > Actions)"
+            echo "::warning::CDN rebuild skipped: MIVO_CF_API_TOKEN secret is not set — the CDN will lag D1 until they are added (Settings > Secrets > Actions)"
           fi
 
-      # Runs even when nothing was stale (self-heals a previously failed CDN
-      # publish) and even if ingest partially failed (!cancelled()).
+      # Runs when ingest changed something, on the weekly self-heal schedule,
+      # or on manual dispatch; skipped on no-change daily runs (re-uploading
+      # every pack daily is waste). Still runs if ingest partially failed
+      # (!cancelled()), publishing whatever landed in D1.
       - name: Rebuild CDN packs from D1
-        if: ${{ !cancelled() && steps.cdnsecrets.outputs.present == 'true' }}
-        env:
-          EDITIO_CF_API_TOKEN: ${{ secrets.EDITIO_CF_API_TOKEN }}
-          EDITIO_CF_ACCOUNT_ID: ${{ secrets.EDITIO_CF_ACCOUNT_ID }}
+        if: ${{ !cancelled() && steps.cdnsecrets.outputs.present == 'true' && (steps.check.outputs.count != '0' || github.event_name == 'workflow_dispatch' || github.event.schedule == '23 4 * * 1') }}
         run: node scripts/build-cdn.mjs --seed-from-cdn
 
       - name: Upload CDN packs to R2
-        if: ${{ !cancelled() && steps.cdnsecrets.outputs.present == 'true' }}
+        if: ${{ !cancelled() && steps.cdnsecrets.outputs.present == 'true' && (steps.check.outputs.count != '0' || github.event_name == 'workflow_dispatch' || github.event.schedule == '23 4 * * 1') }}
         env:
           MIVO_CF_API_TOKEN: ${{ secrets.MIVO_CF_API_TOKEN }}
           MIVO_CF_ACCOUNT_ID: ${{ secrets.MIVO_CF_ACCOUNT_ID }}

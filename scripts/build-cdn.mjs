@@ -26,7 +26,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import { createHash } from "node:crypto";
 import { promisify } from "node:util";
+import { resolveVersion } from "../ingest/src/versions.mjs";
 
 const execFileP = promisify(execFile);
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -74,13 +76,14 @@ function cmpVersion(a, b) {
   return pa.pre.localeCompare(pb.pre);
 }
 
-function slugFor(libraryId, version) {
-  const s = String(libraryId)
-    .replace(/^\//, "")
-    .replace(/\//g, "--")
-    .replace(/[^A-Za-z0-9._-]/g, "-");
-  const v = String(version).replace(/[^A-Za-z0-9._-]/g, "-");
-  return `${s}--${v}.json.gz`;
+// Short, deterministic pack name: the WAF allowlist (scripts/cdn-guard.mjs)
+// lists every pack path in one Free-plan rule capped at 4096 chars, so names
+// must stay short (~23 chars per entry -> ~170 packs). Same id+version -> same
+// name, so --seed-from-cdn and immutable edge caching keep working.
+// ponytail: 40-bit prefix, collision-free in practice for hundreds of packs;
+// upgrade path: Pro plan (20 rules) or longer prefix split across rules.
+export function slugFor(libraryId, version) {
+  return `${createHash("sha256").update(`${libraryId}\n${version}`).digest("hex").slice(0, 10)}.gz`;
 }
 
 async function main() {
@@ -104,6 +107,37 @@ async function main() {
   }
   for (const list of verMap.values()) list.sort((x, y) => cmpVersion(y.version, x.version));
 
+  // Canonical registry package name for client manifest matching (e.g. npm
+  // "@tanstack/react-query"). docs-sources.json is the ingest source of truth;
+  // ponytail: merged here instead of a D1 column/migration.
+  const pkgMap = new Map();
+  let sources = [];
+  try {
+    sources = JSON.parse(readFileSync(join(ROOT, "docs-sources.json"), "utf8"));
+    for (const s of sources) {
+      if (s.versionSource?.package) {
+        pkgMap.set(s.id, { package: s.versionSource.package, package_type: s.versionSource.type ?? null });
+      }
+    }
+  } catch {
+    // Catalog without package names; clients fall back to id/name/alias heuristics.
+  }
+
+  // Registry latest per library (npm/PyPI/crates/...), so clients can tell a
+  // user's installed version is behind upstream even when the docs are a
+  // snapshot. resolveVersion never throws; "latest" = unknown, omitted.
+  const upstreamMap = new Map();
+  const withSource = sources.filter((s) => s.versionSource && s.versionSource.type !== "static");
+  for (let i = 0; i < withSource.length; i += 8) {
+    await Promise.all(
+      withSource.slice(i, i + 8).map(async (s) => {
+        const { version } = await resolveVersion(s.versionSource);
+        if (version && version !== "latest") upstreamMap.set(s.id, version);
+      }),
+    );
+  }
+  const upstreamCheckedAt = new Date().toISOString();
+
   const catalogLibs = libraries.map((l) => {
     const vers = verMap.get(l.id) ?? [];
     const latest = vers[0] ?? null;
@@ -112,6 +146,8 @@ async function main() {
       latest_version: latest?.version ?? null,
       versions: vers,
       aliases: aliasMap.get(l.id) ?? [],
+      ...(pkgMap.get(l.id) ?? {}),
+      ...(upstreamMap.has(l.id) ? { upstream_version: upstreamMap.get(l.id), upstream_checked_at: upstreamCheckedAt } : {}),
       pack: latest ? `packs/${slugFor(l.id, latest.version)}` : null,
     };
   });
@@ -119,14 +155,23 @@ async function main() {
   const targets = catalogLibs.filter((l) => l.pack);
 
   if (SEED) {
+    // Seed by id+version from the live catalog (not by guessing our own pack
+    // name): survives pack-name scheme changes and never probes the CDN for
+    // paths that do not exist (the WAF allowlist would 403 them anyway).
+    const liveCatalog = await fetch(`${CDN_BASE}/catalog.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const livePack = new Map(
+      (liveCatalog?.libraries ?? []).filter((l) => l.pack).map((l) => [`${l.id}\n${l.latest_version}`, l.pack]),
+    );
     let seeded = 0;
     for (let i = 0; i < targets.length; i += 8) {
       await Promise.all(
         targets.slice(i, i + 8).map(async (lib) => {
           const file = join(OUT, lib.pack);
           if (existsSync(file)) return;
+          const remote = livePack.get(`${lib.id}\n${lib.latest_version}`);
+          if (!remote) return; // new/changed pack: built from D1 below
           try {
-            const res = await fetch(`${CDN_BASE}/${lib.pack}`);
+            const res = await fetch(`${CDN_BASE}/${remote}`);
             if (!res.ok) return; // new/changed pack: built from D1 below
             writeFileSync(file, Buffer.from(await res.arrayBuffer()));
             seeded++;
@@ -189,7 +234,9 @@ async function main() {
   console.log(JSON.stringify({ out: OUT, ...stats, pack_gz_bytes_written_this_run: totalBytes }));
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+}

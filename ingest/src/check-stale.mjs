@@ -10,7 +10,9 @@
  *
  * Freshness rule, mirroring run.mjs labelling:
  *   - version tag exists in docs repo -> fresh iff indexed version === registry latest
- *   - otherwise (docs HEAD / branch)   -> fresh iff indexed source_commit === upstream HEAD sha
+ *   - otherwise (docs HEAD / branch)   -> fresh iff indexed source_commit === upstream
+ *     HEAD sha, or the snapshot is younger than 7 days (HEAD moves on almost every
+ *     upstream commit; re-ingesting a <7d snapshot daily is pure churn)
  *   - DocC (no repo ref)               -> fresh iff indexed within 7 days
  *   - never indexed                    -> stale
  * A library that cannot be checked is reported stale: re-ingesting is the
@@ -21,12 +23,12 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveVersion } from "./versions.mjs";
 import { resolveDocsRef } from "./source.mjs";
+import { d1All } from "./d1.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const root = join(HERE, "..", "..");
-const API = (process.env.EDITIO_API ?? "https://editio-api.editio.workers.dev").replace(/\/+$/, "");
 const CONCURRENCY = 6;
-const DOCC_MAX_AGE_DAYS = 7;
+const MAX_AGE_DAYS = 7; // DocC snapshots and non-tag (branch/HEAD) snapshots
 
 function arg(name) {
   const i = process.argv.indexOf(`--${name}`);
@@ -42,17 +44,27 @@ if (only) {
   );
 }
 
-async function indexedRow(src) {
-  const res = await fetch(`${API}/v1/versions?libraryId=${encodeURIComponent(src.id)}`, {
-    signal: AbortSignal.timeout(30000),
-  });
-  if (!res.ok) return null;
-  const body = await res.json();
-  return body.versions?.[0] ?? null;
+// One D1 query for every library (not one request per library). A D1 failure
+// throws and fails the run loudly instead of marking everything stale.
+// ponytail: newest indexed_at wins; ingest keeps one version per library, so
+// this equals the old per-library "latest version" lookup.
+const rowsById = new Map();
+for (const r of await d1All(
+  `SELECT library_id, version, major, status, chunk_count, indexed_at, source_commit
+     FROM versions WHERE status='ready' ORDER BY indexed_at DESC`,
+)) {
+  if (!rowsById.has(r.library_id)) rowsById.set(r.library_id, r);
 }
+
+async function indexedRow(src) {
+  return rowsById.get(src.id) ?? null;
+}
+
+const indexedAtById = new Map();
 
 async function staleReason(src) {
   const row = await indexedRow(src);
+  indexedAtById.set(src.id, row?.indexed_at ?? null);
   if (!row) return "not indexed";
   // A ready version with zero chunks is a poisoned publish (bad ref/tag):
   // always re-ingest regardless of version/HEAD comparisons below.
@@ -60,7 +72,7 @@ async function staleReason(src) {
 
   if (src.docc) {
     const ageDays = (Date.now() - new Date(row.indexed_at).getTime()) / 86_400_000;
-    return ageDays > DOCC_MAX_AGE_DAYS ? `docc snapshot ${Math.floor(ageDays)}d old` : null;
+    return ageDays > MAX_AGE_DAYS ? `docc snapshot ${Math.floor(ageDays)}d old` : null;
   }
 
   const ver = await resolveVersion(src.versionSource);
@@ -78,7 +90,12 @@ async function staleReason(src) {
     return row.version === registryVersion ? null : `${row.version} -> ${registryVersion}`;
   }
   if (plan.commit && row.source_commit === plan.commit) return null;
-  return `HEAD moved (${String(row.source_commit ?? "?").slice(0, 8)} -> ${String(plan.commit ?? "?").slice(0, 8)})`;
+  // ponytail: non-tag plans are snapshots of a moving HEAD/branch. Within the
+  // 7-day window, defer re-ingest (batched weekly per library) instead of
+  // chasing every upstream commit; tag plans above still refresh immediately.
+  const ageDays = (Date.now() - new Date(row.indexed_at).getTime()) / 86_400_000;
+  if (plan.commit && ageDays <= MAX_AGE_DAYS) return null;
+  return `HEAD moved (${String(row.source_commit ?? "?").slice(0, 8)} -> ${String(plan.commit ?? "?").slice(0, 8)}, indexed ${Math.floor(ageDays)}d ago)`;
 }
 
 const stale = [];
@@ -99,6 +116,12 @@ async function worker() {
   }
 }
 await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+
+// Oldest indexed first (never-indexed / failed checks have no date -> first):
+// run.mjs respects this order and slices to INGEST_LIMIT, so when more
+// libraries are stale than one run ingests, the longest-behind go first and
+// the rest are picked up by the next run.
+stale.sort((a, b) => String(indexedAtById.get(a) ?? "").localeCompare(String(indexedAtById.get(b) ?? "")));
 
 const csv = stale.join(",");
 console.log(`STALE_CSV=${csv}`);

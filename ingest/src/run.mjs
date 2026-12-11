@@ -7,7 +7,7 @@
  *   node ingest/src/run.mjs --all [--concurrency 4] [--max-files 300]
  *   node ingest/src/run.mjs --append --only tailwind,shadcn   # new libraries, no D1 reads
  *
- * Env: EDITIO_API, EDITIO_ADMIN_TOKEN
+ * Env: EDITIO_CF_API_TOKEN, EDITIO_CF_ACCOUNT_ID (writes straight to D1, see d1.mjs)
  */
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -21,8 +21,6 @@ import { makePusher } from "./push.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const root = join(HERE, "..", "..");
 
-const API = (process.env.EDITIO_API ?? "https://editio-api.editio.workers.dev").replace(/\/+$/, "");
-const ADMIN_TOKEN = process.env.EDITIO_ADMIN_TOKEN ?? "";
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -52,17 +50,25 @@ if (only) {
   picked = picked.filter((s) =>
     needles.some((n) => s.id.toLowerCase().includes(n) || s.name.toLowerCase().includes(n)),
   );
+  // Respect caller order (check-stale emits oldest-indexed first): the
+  // --limit slice below then ingests the longest-behind libraries first and
+  // leaves the rest for the next run. Stable for ties (broad needles).
+  const rank = (s) =>
+    Math.min(...needles.map((n, i) => (s.id.toLowerCase().includes(n) || s.name.toLowerCase().includes(n) ? i : Infinity)));
+  picked.sort((a, b) => rank(a) - rank(b));
 } else if (!all) {
   console.error("Pass --all or --only <csv> (see --list)");
   process.exit(2);
 }
 if (limitLibs > 0) picked = picked.slice(0, limitLibs);
-if (!dry && !ADMIN_TOKEN) {
-  console.error("EDITIO_ADMIN_TOKEN is required");
+const CF_TOKEN = process.env.EDITIO_CF_API_TOKEN || process.env.CLOUDFLARE_API_TOKEN;
+const CF_ACCOUNT = process.env.EDITIO_CF_ACCOUNT_ID || process.env.CLOUDFLARE_ACCOUNT_ID;
+if (!dry && (!CF_TOKEN || !CF_ACCOUNT)) {
+  console.error("EDITIO_CF_API_TOKEN and EDITIO_CF_ACCOUNT_ID are required");
   process.exit(2);
 }
 
-const pusher = makePusher({ api: API, adminToken: ADMIN_TOKEN, append });
+const pusher = makePusher({ append });
 
 async function ingestDocc(src) {
   const t0 = Date.now();

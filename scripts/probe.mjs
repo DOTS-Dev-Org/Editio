@@ -12,7 +12,9 @@ const argOf = (n, d) => {
   const i = argv.indexOf(`--${n}`);
   return i === -1 ? d : argv[i + 1];
 };
-const API = argOf("api", process.env.EDITIO_API || "https://editio-api.editio.workers.dev").replace(/\/+$/, "");
+// Default API = local `cd worker && npx wrangler dev` (remote D1 binding): the
+// Worker has no public URL any more, so these dev checks run against a local dev server.
+const API = argOf("api", process.env.EDITIO_API || "http://localhost:8787").replace(/\/+$/, "");
 
 const CASES = [
   { lib: "/reactjs/react.dev", q: "useActionState", want: /useActionState\(/i },
