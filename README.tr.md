@@ -11,8 +11,9 @@
 
 Sürüm farkındalıklı doküman servisi: ajan çalıştırdığı sürümü söyler, editio o
 sürümün bölümlerini kaynağıyla döndürür — sessizce `latest` dönmez. Skill
-kullanıcıya (CLI yalnızca kurulum aracıdır), indeks ve arama arka planda
-(Cloudflare Worker + D1 FTS5, CDN paketleri üzerinden istemci araması).
+kullanıcıya dönüktür (CLI yalnızca kurulum aracıdır); indeks D1'de (FTS5)
+inşa edilir, arama tamamen CDN paketleri üzerinde istemcide koşar — Worker'ın
+public URL'i yoktur, yalnızca günlük bakım cron'unu çalıştırır.
 
 Adı Latince *editio* (basım/edisyon): her yanıt hangi edisyondan geldiğini taşır.
 
@@ -20,16 +21,16 @@ Adı Latince *editio* (basım/edisyon): her yanıt hangi edisyondan geldiğini t
 - Public API yok (kalıcı kural, bir daha açılmayacak: her public Worker isteği reddedilse bile ücretli; Worker yalnızca günlük cron çalıştırır). Skill statik CDN paketlerini okur (sıfır D1 okuması); ingest D1'e doğrudan Cloudflare REST API ile yazar. Yerel Worker geliştirme yalnızca: `cd worker && npx wrangler dev`.
 - İletişim / destek: <supporteditio@dots.net.tr>
 - Kapsam: **135 kütüphane** kataloğu; Rust/Go, frontend (Tailwind, shadcn/ui, Radix, TanStack Router, Redux Toolkit, Motion, Three.js, R3F, Zod), AI/ML (LangChain, LangGraph, LlamaIndex, OpenAI/Anthropic/Google SDK, MCP, Ollama, vLLM, llama.cpp, Transformers, Diffusers, Docling, Unstructured, PyMuPDF), mobil/masaüstü (SwiftUI, SwiftData, Jetpack Compose, Expo, Tauri, Avalonia), backend/altyapı (tRPC, Auth.js, Clerk, Better Auth, Stripe, Cloudflare Workers, Hono, Docker Compose, Kubernetes, Supabase, SQLAlchemy, Alembic, Mongoose, Firebase) ve medya (LiveKit Agents, Deepgram, ElevenLabs, FFmpeg) dahil
-- İndeks: **135 kütüphane · 141 sürüm · ~193K section · ~161 MB** — tamamı `editio` hesabındaki D1'de. Canlı durum: <https://editiocdn.dots.net.tr/stats.json>. Günlük tazeleme: GitHub Actions `refresh-index` (bkz. "Günlük tazeleme").
+- İndeks: **135 kütüphane · 142 sürüm · ~194K section · ~162 MB** — tamamı `editio` hesabındaki D1'de. Canlı durum: <https://editiocdn.dots.net.tr/stats.json>. Günlük tazeleme: GitHub Actions `refresh-index` (bkz. "Günlük tazeleme").
 - İstemci: `SKILL.md` + `scripts/editio_search.py` (CDN paketleri, lokal arama); `editio` CLI yalnızca kurulum (`setup`/`config`) içindir, veri sorgusu yapmaz
-- Kalite: 21 soruluk eval → **top-1 %90 (19/21), top-5 %100**; probe (16 katı API durumu) → **top-1 %94 (15/16), top-5 %100** (2026-12-11 canlı koşular)
+- Kalite: 21 soruluk eval → **top-1 %90 (19/21), top-5 %100**; probe (16 katı API durumu) → **top-1 %100 (16/16), top-5 %100** (2026-12-11 canlı koşular)
 
 <details>
 <summary><strong>Mimari, backend ve CDN detayları</strong></summary>
 
 - Assembly: resmî **NASM** manual kaynağı (`netwide-assembler/nasm`, BSD-2-Clause)
 - Backend: D1 (SQLite **FTS5**, harici içerik tablosu) + günlük bakım cron'lu Worker (public URL yok, `workers_dev = false`, `preview_urls = false`) — AI Search yok, sıfır vektör maliyeti
-- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (`dots.net.tr` zone'unun hesabı). Statik `catalog.json`/`stats.json` + kütüphane başına immutable paketler (`packs/<10hex>.gz`, 135 paket ~59 MB; kütüphane başına tek paket — tutulan eski sürümler aynı paketin içinde `versions[]` olarak taşınır, WAF allowlist kütüphane başına tek dosya kalır). Cache Rules: katalog 1 saat, paketler 1 yıl. Upload katalogu `max-age=3600` ile yazar, ama `dots.net.tr` zone'unun Browser Cache TTL ayarı (8 saat) tarayıcıya giden başlığı `max-age=28800`'e yükseltir; skill kendi 1 saatlik TTL'ini kullandığı için etkilenmez, tarayıcı demosu kataloğu 8 saate kadar eski görebilir. WAF allowlist (`scripts/cdn-guard.mjs`, `upload-cdn.sh` her publish'te katalogdan önce günceller): CDN host'unda yalnızca query'siz `GET` + `/catalog.json`, `/stats.json` ve yeni/canlı katalogdaki paket yolları geçer; HEAD, query string ve bilinmeyen path 403 — cache'i atlayıp R2 Class B faturası üretemezler. Free planda regex yok ve kural ifadesi 4096 karakterle sınırlı, bu yüzden paket adları kısa hash (~170 pakete kadar sığar, %85'te uyarı). `MIVO_CF_API_TOKEN` Zone WAF Edit yetkisi ister; istemci katalog cache'i de 1 saat (günlük yeniden build ile uyumlu). CORS: `dots.net.tr` response header kuralı CDN host'una `Access-Control-Allow-Origin: *` ekler (site demosu tarayıcıdan okur). Skill (`editio_search.py`) aramayı istemcide yapar; Worker/D1 skill'in okuma yolunda değildir — skill'de API fallback tasarımı gereği yoktur (reddedilen public Worker isteği yine ücretlidir — bu yüzden public URL yok). Publish best-effort cache purge ile biter (`scripts/upload-cdn.sh`); Zone Cache Purge yetkisi yoksa yeni katalog 1 saatlik edge TTL içinde görünür olur. Yenileme: günlük workflow'da otomatik (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), manuel de aynı komutlarla
+- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (`dots.net.tr` zone'unun hesabı). Statik `catalog.json`/`stats.json` + kütüphane başına immutable paketler (`packs/<10hex>.gz`, 135 paket ~60 MB; kütüphane başına tek paket — tutulan eski sürümler aynı paketin içinde `versions[]` olarak taşınır, WAF allowlist kütüphane başına tek dosya kalır). Cache Rules: katalog 1 saat, paketler 1 yıl. Upload katalog/stats/sig'i origin'de `max-age=300` ile yazar; `dots.net.tr` zone'unun Browser Cache TTL ayarı (8 saat) tarayıcıya giden katalog başlığını `max-age=28800`'e yükseltir ve edge Cache Rule katalog+stats'i 1 saat tutar, o yüzden tarayıcı demosu kataloğu 8 saate kadar eski görebilir (skill kendi TTL'ini kullanır, etkilenmez). Katalog kendini doğrular: imzası `_sig` olarak gömülüdür (atomic) — eski bir edge kaydı yalnızca daha eski geçerli bir katalogdur, yeni bir `.sig` dosyasıyla asla skew yapamaz (`.sig` yalnızca eski istemciler içindir). WAF allowlist (`scripts/cdn-guard.mjs`, `upload-cdn.sh` her publish'te katalogdan önce günceller): CDN host'unda yalnızca query'siz `GET` + `/catalog.json`, `/stats.json` ve yeni/canlı katalogdaki paket yolları geçer; HEAD, query string ve bilinmeyen path 403 — cache'i atlayıp R2 Class B faturası üretemezler. Free planda regex yok ve kural ifadesi 4096 karakterle sınırlı, bu yüzden paket adları kısa hash (~170 pakete kadar sığar, %85'te uyarı). `MIVO_CF_API_TOKEN` Zone WAF Edit yetkisi ister; istemci katalog cache'i de 1 saat (günlük yeniden build ile uyumlu). CORS: `dots.net.tr` response header kuralı CDN host'una `Access-Control-Allow-Origin: *` ekler (site demosu tarayıcıdan okur). Skill (`editio_search.py`) aramayı istemcide yapar; Worker/D1 skill'in okuma yolunda değildir — skill'de API fallback tasarımı gereği yoktur (reddedilen public Worker isteği yine ücretlidir — bu yüzden public URL yok). Publish best-effort cache purge ile biter (`scripts/upload-cdn.sh`); Zone Cache Purge yetkisi yoksa yeni katalog 1 saatlik edge TTL içinde görünür olur. Yenileme: günlük workflow'da otomatik (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), manuel de aynı komutlarla
 
 ```
 GitHub docs repos
@@ -102,8 +103,9 @@ CDN kapalıysa hata verilir, ajan resmî dokümana düşer.
 dönüşü yasak.
 
 `quality` aramanın kendine güvenidir: `weak` → indeks bu konuyu büyük ihtimalle
-kapsamıyor, ajan resmî dokümana düşmeli. Örnek: Go stdlib referansı indekste
-yok, `http.HandleFunc` sorgusu `weak` döner.
+kapsamıyor, ajan resmî dokümana düşmeli. Örnek: hiçbir indeksli bölümün
+kapsamadığı bir konu (örn. 135 kütüphanelik katalog dışı bir kitabın API'si)
+`weak`/`none` döner.
 
 `libraryId` toleranslı: `/python/cpython` yerine `python` da geçilebilir
 (yanıtta `resolved_from` görünür).
@@ -255,9 +257,9 @@ kontrol edildi. Stripe Node sürümü `pending` kaldıysa
 
 ```bash
 node ingest/src/eval.mjs       # 21 sorgu, top-K (gevşek: doğru sayfa üst sıralarda mı)
-node scripts/probe.mjs         # 15 sorgu, katı: API imza bölümü top-1'de mi
-python3 scripts/test-cdn-search.py  # aynı 15 sorgu lokal CDN aramasında (/golang/std HandleFunc + /docs.rs/tokio spawn durumları dahil)
-node scripts/check-format.mjs  # 151 bölüm: fence dengesi, RST/MDX artığı
+node scripts/probe.mjs         # 16 sorgu, katı: API imza bölümü top-1'de mi
+python3 scripts/test-cdn-search.py  # aynı 16 sorgu lokal CDN aramasında (/golang/std HandleFunc + /docs.rs/tokio spawn durumları dahil)
+node scripts/check-format.mjs  # 26 sorgu x en fazla 6 bölüm: fence dengesi, RST/MDX artığı
 node --no-warnings scripts/sql-check.mjs   # worker SQL'i yerel SQLite+FTS5'te doğrular
 OPENCODE_API_KEY=... node scripts/agent-test.mjs   # uçtan uca ajan testi
 ```
@@ -385,6 +387,12 @@ scripts/probe.mjs       katı sıralama ölçümü
 scripts/check-format.mjs biçim/lint kontrolü
 scripts/agent-test.mjs  uçtan uca ajan testi
 scripts/verify-new-libraries.mjs  54 yeni kaynağın canlı doğrulaması
+scripts/build-cdn.mjs   D1 -> CDN paket/katalog exportu (atomic gömülü `_sig`)
+scripts/upload-cdn.sh   changed-only R2 yükleme (paketler -> katalog/stats -> sig)
+scripts/cdn-guard.mjs   WAF allowlist güncelleyici (upload-cdn.sh çalıştırır)
+scripts/sql-check.mjs   worker SQL'inin lokal SQLite + FTS5'te kontrolü
+scripts/test-*.py       CDN arama / skill-fetch / arama-kalitesi / sürüm-tespit testleri
+scripts/deploy.sh, scripts/ingest.sh  lokal deploy / yeniden-ingest sarmalayıcıları
 scripts/d1-maintenance.sql        kota sonrası D1 bakımı (cron aynısını çalıştırır)
 ```
 
@@ -419,7 +427,7 @@ scripts/d1-maintenance.sql        kota sonrası D1 bakımı (cron aynısını ç
 - **Eval seti eski 21 sorguyu kapsıyor**: yeni 52 kaynak için `probe.mjs` /
   `eval.mjs` sorguları henüz genişletilmedi; sıralama regresyonu için ilgili
   kütüphanelerden örnek API soruları eklenmeli.
-- CDN kataloğu 135 kütüphane / 141 sürüm; 135 `docs-sources.json` kaydının
+- CDN kataloğu 135 kütüphane / 142 sürüm; 135 `docs-sources.json` kaydının
   tamamı indeksli (2026-12-11 turu). Katalog dışı kütüphaneler indeksli değildir:
   `resolve` o durumda `indexed: false` + registry önerileri (npm/crates.io/PyPI
   homepage + repo) döner, ölü uç yerine resmî dokümana fallback verir. Kütüphane

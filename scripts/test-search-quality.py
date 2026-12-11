@@ -127,5 +127,34 @@ check("budget: limit=10 gives every section usable content (>=200 chars)",
 check("budget: total content stays within MAX_TOTAL_CHARS",
       sum(lens) <= mod.MAX_TOTAL_CHARS + 10 * 4, f"total={sum(lens)}")
 
+# --- case 5: version sort key == cmp_version ordering --------------------------
+vs = ["15.5.29", "snapshot-abc", "16.5.1", "16.5.1-beta.1", "v16.4.0", "latest", "5.2.10"]
+want_desc = sorted(vs, key=lambda v: __import__("functools").cmp_to_key(mod.cmp_version)(v), reverse=True)
+got_desc = mod.sorted_versions({"versions": [{"version": v} for v in vs]})
+check("version key: tuple key matches cmp_version ordering",
+      got_desc == want_desc, f"got={got_desc}")
+
+# --- case 6: atomic catalog embedded-signature surgery -------------------------
+raw = b'{"generated_at":"t","libraries":[],"_sig":"QUJD+/=="}'
+emb = mod._embedded_placeholder(raw)
+check("atomic: placeholder surgery extracts sig and blanks value",
+      emb is not None and emb[1] == "QUJD+/==" and emb[0].count(b'"_sig":""') == 1
+      and b"QUJD" not in emb[0],
+      f"emb={emb}")
+check("atomic: legacy catalog (no _sig) -> None",
+      mod._embedded_placeholder(b'{"libraries":[]}') is None)
+check("atomic: duplicated _sig needle -> None (fail closed)",
+      mod._embedded_placeholder(b'{"_sig":"AA","y":"_sig":"AA"}') is None)
+_seen = {}
+_orig_verify = mod.verify_catalog_signature
+mod.verify_catalog_signature = lambda data, sig: _seen.update(data=data, sig=sig) or True
+try:
+    ok = mod._catalog_ok(raw, b"ignored-legacy-sig")
+finally:
+    mod.verify_catalog_signature = _orig_verify
+check("atomic: _catalog_ok verifies placeholder bytes, ignores legacy sig file",
+      ok and _seen.get("sig") == "QUJD+/==" and _seen.get("data", b"").count(b'"_sig":""') == 1,
+      f"seen_sig={_seen.get('sig')!r}")
+
 print(f"\n{len(FAILURES)} failure(s)" if FAILURES else "\nall pass")
 sys.exit(1 if FAILURES else 0)

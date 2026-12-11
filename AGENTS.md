@@ -1,7 +1,7 @@
 # editio — agent map (read this, not README.md: 462 lines)
 
 ## Map
-- `cli/skills/editio/scripts/editio_search.py` — agent query path (resolve/docs/versions over CDN packs). 1388 lines: grep `def `, read only the needed function.
+- `cli/skills/editio/scripts/editio_search.py` — agent query path (resolve/docs/versions over CDN packs): grep `def `, read only the needed function.
 - `cli/skills/editio/SKILL.md` — skill instructions installed to agents.
 - `worker/src/index.ts` — kapalı Worker: yalnızca günlük cron (D1 bakım); `/v1/*` sadece yerel `wrangler dev`.
 - `ingest/src/*.mjs` — crawl/parse/push pipeline; `run.mjs` entry, `check-stale.mjs` staleness.

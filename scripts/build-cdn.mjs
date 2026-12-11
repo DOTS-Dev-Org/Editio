@@ -144,6 +144,32 @@ function signCatalog(catalogBytes, signingKeyPem) {
   return signer.sign(signingKeyPem).toString("base64");
 }
 
+// Atomic catalog: the signature rides INSIDE catalog.json as the last key
+// `_sig`, computed over the placeholder bytes (`"_sig":""`). One cacheable
+// object can never skew against its signature the way the catalog.json +
+// catalog.json.sig pair did at the edge (old catalog + new sig => every NEW
+// client hard-failed until the stale edge entry expired; purge needs Zone
+// Cache Purge permission the publish token lacks). Clients verify by exact
+// string surgery: replace `"_sig":"<b64>"` with `"_sig":""` and RSA-verify.
+// b64 has no quotes/backslash, and the placeholder occurs exactly once
+// (asserted) — no JSON re-serialization equivalence assumptions.
+// The legacy .sig file (over the final bytes) is still written for old
+// clients that pair-verify; drop it once those are gone.
+export function atomicCatalog(catalogObj, signingKeyPem) {
+  const placeholder = Buffer.from(JSON.stringify({ ...catalogObj, _sig: "" }), "utf8");
+  const needle = Buffer.from('"_sig":""', "utf8");
+  if (placeholder.indexOf(needle) === -1 || placeholder.indexOf(needle, placeholder.indexOf(needle) + needle.length) !== -1) {
+    throw new Error("atomic catalog: `_sig` placeholder not unique — refusing to publish");
+  }
+  const innerSig = signCatalog(placeholder, signingKeyPem);
+  const bytes = Buffer.concat([
+    placeholder.subarray(0, placeholder.indexOf(needle)),
+    Buffer.from(`"_sig":"${innerSig}"`, "utf8"),
+    placeholder.subarray(placeholder.indexOf(needle) + needle.length),
+  ]);
+  return { bytes, legacySig: signCatalog(bytes, signingKeyPem) };
+}
+
 // A seeded/pre-existing pack is trusted only if its embedded version
 // entries match current D1 (indexed_at/source_commit + actual chunk
 // counts per version). Catches D1 corrections/deletions made under the
@@ -229,7 +255,7 @@ async function main() {
   // snapshot. resolveVersion never throws; "latest" = unknown, omitted.
   // Cache: reuse the live catalog's upstream values younger than
   // EDITIO_UPSTREAM_CACHE_HOURS (default 24; 0 disables) — a daily publish
-  // otherwise re-resolves ~109 registries (~40s measured 2026-12-11).
+  // otherwise re-resolves every non-static registry (~40s measured 2026-12-11).
   // Cached entries keep their original checked_at so the TTL stays honest.
   const upstreamMap = new Map(); // id -> { version, at }
   const upstreamTtlMs = Math.max(0, Number(process.env.EDITIO_UPSTREAM_CACHE_HOURS ?? 24)) * 3600e3;
@@ -394,10 +420,10 @@ async function main() {
   }
 
   // Integrity, two layers: (1) catalog carries each pack's sha256 — catches
-  // pack-only tamper/corruption; (2) catalog.json.sig signs the exact
-  // catalog bytes with the signing key held outside the R2 publish creds —
-  // catches catalog+pack tamper by an R2-token holder. Clients fail closed
-  // on a missing/invalid signature or a hashless pack entry.
+  // pack-only tamper/corruption; (2) the catalog signature (embedded `_sig`,
+  // atomicCatalog) is made with the signing key held outside the R2 publish
+  // creds — catches catalog+pack tamper by an R2-token holder. Clients fail
+  // closed on a missing/invalid signature or a hashless pack entry.
   for (const lib of targets) {
     lib.pack_sha256 = createHash("sha256").update(readFileSync(join(OUT, lib.pack))).digest("hex");
   }
@@ -414,9 +440,12 @@ async function main() {
     packs: targets.length,
   };
   writeFileSync(join(OUT, "stats.json"), JSON.stringify(stats));
-  const catalogBytes = Buffer.from(JSON.stringify({ generated_at: stats.generated_at, stats, libraries: catalogLibs }), "utf8");
+  const { bytes: catalogBytes, legacySig } = atomicCatalog(
+    { generated_at: stats.generated_at, stats, libraries: catalogLibs },
+    signingKey,
+  );
   writeFileSync(join(OUT, "catalog.json"), catalogBytes);
-  writeFileSync(join(OUT, "catalog.json.sig"), signCatalog(catalogBytes, signingKey) + "\n");
+  writeFileSync(join(OUT, "catalog.json.sig"), legacySig + "\n");
   console.log(JSON.stringify({ out: OUT, ...stats, pack_gz_bytes_written_this_run: totalBytes }));
 }
 

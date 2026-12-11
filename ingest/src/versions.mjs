@@ -103,13 +103,19 @@ export async function resolveVersion(source) {
         return { version: latestOf(versions) };
       }
       case "maven": {
+        // Canonical central metadata (<release>), not Solr top-200: the gav
+        // search is score-sorted (spring-boot returned 3.5.3 while the real
+        // release is 4.2.0) and intermittently times out (-> "latest").
         const [group, artifact] = String(source.package).split(":");
-        const q = `g:${group} AND a:${artifact}`;
-        const data = await getJson(
-          `https://search.maven.org/solrsearch/select?q=${encodeURIComponent(q)}&core=gav&rows=200&wt=json`,
-        );
-        const versions = (data.response?.docs ?? []).map((d) => d.v);
-        return { version: latestOf(versions) };
+        const path = `${String(group).replaceAll(".", "/")}/${artifact}`;
+        const res = await fetch(`https://repo.maven.apache.org/maven2/${path}/maven-metadata.xml`, {
+          headers: UA, signal: AbortSignal.timeout(30000),
+        });
+        if (!res.ok) throw new Error(`maven-metadata ${path} -> HTTP ${res.status}`);
+        const xml = await res.text();
+        const release = /<release>([^<]+)<\/release>/.exec(xml)?.[1] ?? /<latest>([^<]+)<\/latest>/.exec(xml)?.[1];
+        if (release) return { version: release.trim() };
+        return { version: latestOf([...xml.matchAll(/<version>([^<]+)<\/version>/g)].map((m) => m[1])) };
       }
       case "packagist": {
         const data = await getJson(`https://repo.packagist.org/p2/${source.package}.json`);

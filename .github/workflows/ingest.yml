@@ -5,7 +5,8 @@ name: refresh-index
 # libraries are cloned, parsed and pushed. The Worker cron (00:07 UTC) only
 # does D1 maintenance; this is the job that actually pulls fresh docs.
 # Writes go straight to D1 over the Cloudflare REST API (ingest/src/d1.mjs);
-# the Worker serves the public read API separately. Requires repo secrets EDITIO_CF_API_TOKEN
+# the Worker has no public URL (permanent rule; local `wrangler dev` only).
+# Requires repo secrets EDITIO_CF_API_TOKEN
 # (D1 Edit + Account Analytics Read, for the monthly write-budget guard) and
 # EDITIO_CF_ACCOUNT_ID.
 # Optional repo variable INGEST_LIMIT caps libraries per run (default 25,

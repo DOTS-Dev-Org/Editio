@@ -778,6 +778,7 @@
     ],
     "repo": "spring-projects/spring-boot",
     "docsPath": "documentation/spring-boot-docs/src/docs/antora/modules",
+    "docsRef": "{major}.{minor}.x",
     "include": [
       "**/*.adoc"
     ],
@@ -790,7 +791,7 @@
     "homepage": "https://spring.io/projects/spring-boot",
     "urlTemplate": "https://docs.spring.io/spring-boot/{page}",
     "maxFiles": 300,
-    "notes": "AsciiDoc sources in Antora modules (ROOT, reference, how-to, api, cli, build-tool-plugin, appendix).",
+    "notes": "AsciiDoc sources in Antora modules (ROOT, reference, how-to, api, cli, build-tool-plugin, appendix). Release-line branch docs via docsRef {major}.{minor}.x, falling back to the v<version> tag when the branch does not exist yet (4.2.x missing -> v4.2.0 tag). Pre-4.0 lines used spring-boot-project/... layout (3.5.x branch only; tags carry no docs there) — update docsPath if the registry latest ever returns to such a line.",
     "popularity": 72,
     "enabled": true
   },

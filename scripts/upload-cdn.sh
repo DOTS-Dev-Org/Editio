@@ -50,20 +50,24 @@ node scripts/cdn-guard.mjs --dist "$DIST"
 for f in catalog.json stats.json; do
   "${WR[@]}" r2 object put "$BUCKET/$f" --file "$DIST/$f" --remote -y \
     --content-type application/json \
-    --cache-control "public, max-age=3600" >/dev/null
+    --cache-control "public, max-age=300" >/dev/null
   echo "uploaded $f"
 done
 
-# Catalog signature last: clients fail closed until catalog + sig agree.
+# Catalog signature last (legacy pair for pre-atomic clients; new clients
+# verify the embedded `_sig` inside catalog.json itself, so catalog+sig can
+# never skew at the edge. Origin TTL above is 300s; the zone edge Cache Rule
+# still holds catalog+stats 1h, which only bounds legacy-pair skew.)
 "${WR[@]}" r2 object put "$BUCKET/catalog.json.sig" --file "$DIST/catalog.json.sig" --remote -y \
   --content-type text/plain \
-  --cache-control "public, max-age=3600" >/dev/null
+  --cache-control "public, max-age=300" >/dev/null
 echo "uploaded catalog.json.sig"
 
-# Best-effort edge purge: without it the previous catalog stays edge-cached
-# for up to its 1h TTL (browsers up to 8h), so a fresh publish can look
-# invisible. Needs Zone Cache Purge on the MIVO token — warn-only, since
-# packs + catalog are already correctly uploaded either way.
+# Best-effort edge purge: only speeds up visibility now (atomic catalog is
+# self-verifying; a stale edge entry is an older VALID catalog). Needs Zone
+# Cache Purge on the MIVO token — warn-only. (2026-12-11: token lacking it
+# caused a pair-skew outage for new clients; atomic `_sig` removes the
+# failure mode, purge is cosmetic since.)
 ZONE_ID=$(curl -sS -m 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
   "https://api.cloudflare.com/client/v4/zones?name=dots.net.tr" \
   | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s)?.result?.[0]?.id??"")}catch{console.log("")}})' || true)

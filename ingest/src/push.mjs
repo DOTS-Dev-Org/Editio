@@ -1,7 +1,8 @@
 /**
  * Write parsed chunks straight into D1 (REST API) — same SQL the Worker's
- * former /v1/admin/ingest handler ran, so D1 billing is unchanged. The public
- * read API (workers.dev) serves the same D1; writes stay on this direct path.
+ * former /v1/admin/ingest handler ran, so D1 billing is unchanged. There is
+ * no public read API (permanent rule, no public Worker URL); clients read
+ * static CDN packs built from this same D1.
  */
 import { d1Batch, d1All, assertWriteBudget, releaseWriteBudget } from "./d1.mjs";
 

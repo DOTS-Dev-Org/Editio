@@ -39,9 +39,9 @@ from pathlib import Path
 
 CDN_DEFAULT = "https://editiocdn.dots.net.tr"
 CDN_DIR = Path.home() / ".editio" / "cdn"
-# Catalog TTL matches the CDN cache-control for catalog.json (max-age=3600)
-# and the daily CDN rebuild in .github/workflows/ingest.yml: a week-long TTL
-# hid daily index refreshes for days. Packs are versioned/immutable, so a
+# Catalog TTL is this client's own refresh policy (the CDN objects carry a
+# shorter max-age — see scripts/upload-cdn.sh — which only bounds legacy
+# pair skew at the edge). Packs are versioned/immutable, so a
 # refreshed catalog can only point at new pack files, never at changed bytes
 # under an old name. A resolve/docs miss forces one immediate refresh (see
 # cmd_*), so newly added libraries are found even inside the TTL window.
@@ -52,11 +52,12 @@ MAX_TOTAL_CHARS = 7000
 # Live catalog/packs are a few MB each; caps are generous, not tight.
 MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024
 MAX_DECOMPRESSED_BYTES = 128 * 1024 * 1024
-# Catalog trust root: RSA-2048 public key (n, e). build-cdn.mjs signs the
-# exact catalog.json bytes (RSA PKCS#1 v1.5 + SHA-256, base64 in
-# catalog.json.sig) with the matching private key, which is held OUTSIDE
-# the R2 publish credentials; a stolen R2 token alone cannot forge a
-# catalog. Verification below is stdlib-only (pow). Rotation: embed the
+# Catalog trust root: RSA-2048 public key (n, e). build-cdn.mjs signs with
+# the matching private key, which is held OUTSIDE the R2 publish credentials
+# (RSA PKCS#1 v1.5 + SHA-256): primarily the embedded `_sig` field inside
+# catalog.json itself (atomic — see _embedded_placeholder), legacy clients
+# pair-verify against catalog.json.sig. A stolen R2 token alone cannot forge
+# a catalog. Verification below is stdlib-only (pow). Rotation: embed the
 # next key here first, roll clients out, then switch the signer.
 CATALOG_PUBKEY_N_HEX = "981d0ad57d75ec79cb11014805b9a6542d57507900aa099f42caca9d45cf30fd4f4d2e1188ff87bfaf464c7cdf8239d3d3752436602e3b18a5926b49ee4db7cea0bdd59c92a8af96804371c8b1ae690a707ea060d760244e98c663ade4ba04b4b27cc946569356e91fbf89be32913dd7d27b81df2b363357a6ac10a2f5d5dc292e5ed42e49a3610635dbe19b09a7f67be5f864fc21faefc6b703b677fa9a3dea138d5af0d2251565dfbe5152718b8afe4fb96f6ab85f036ca0f60adefb039a0f4b3ef4bcd07dba8272982c3183efbc79c7de3b0d2fbd58149440ac58d4a4eecd7c04bad97c13313552f1ace06deb3d3a2b72907ba08e2222e6014610ef5f44b1"
 CATALOG_PUBKEY_E = 65537
@@ -154,14 +155,52 @@ def verify_catalog_signature(data, sig_b64):
     return _rsa_verify_sha256(sig, data)
 
 
+def _embedded_placeholder(data):
+    """(placeholder_bytes, sig) for an atomic catalog, else None.
+
+    build-cdn embeds the signature as the last JSON key `_sig`, computed over
+    the placeholder bytes with `"_sig":""`. Exact surgery only: the base64
+    value contains no quotes/backslash, so `"_sig":"<value>"` must occur
+    exactly once in the raw bytes (no re-serialization equivalence assumed).
+    """
+    try:
+        sig = json.loads(data).get("_sig")
+    except Exception:
+        return None
+    if not isinstance(sig, str) or not sig:
+        return None
+    needle = b'"_sig":"' + sig.encode() + b'"'
+    if data.count(needle) != 1:
+        return None
+    return data.replace(needle, b'"_sig":""'), sig
+
+
+def _catalog_ok(data, sig=None):
+    """Atomic (embedded `_sig`) verification first; legacy pair as fallback.
+
+    The pair path exists only for catalogs published before the atomic
+    embedding (an edge PoP may still serve one): its skew window is bounded
+    by the short CDN TTL for catalog/sig objects (scripts/upload-cdn.sh).
+    """
+    emb = _embedded_placeholder(data)
+    if emb is not None:
+        return verify_catalog_signature(emb[0], emb[1])
+    return sig is not None and verify_catalog_signature(data, sig)
+
+
 def _verified_cached_catalog(dest, sig_dest):
     """Parsed cached catalog iff the cached signature verifies it, else None."""
     try:
         data = dest.read_bytes()
-        sig = sig_dest.read_bytes()
     except Exception:
         return None
-    if not verify_catalog_signature(data, sig):
+    sig = None
+    if _embedded_placeholder(data) is None:
+        try:
+            sig = sig_dest.read_bytes()
+        except Exception:
+            return None
+    if not _catalog_ok(data, sig):
         return None
     try:
         return json.loads(data)
@@ -184,14 +223,31 @@ def load_catalog(force=False):
         stale = True  # legacy/unverified cache: fail closed, refetch signed
     if stale:
         try:
-            data = get_bytes(f"{cdn_base()}/catalog.json")
-            sig = get_bytes(f"{cdn_base()}/catalog.json.sig")
-            if not verify_catalog_signature(data, sig):
+            # Atomic catalogs verify standalone (no .sig fetch). Legacy pair
+            # mismatch = publish-in-progress or edge skew between the two
+            # objects: retry the pair a few times before failing closed;
+            # a verified stale cache (below) still wins over hard failure.
+            data = sig = None
+            for attempt in range(3):
+                data = get_bytes(f"{cdn_base()}/catalog.json")
+                emb = _embedded_placeholder(data)
+                if emb is not None:
+                    if not verify_catalog_signature(emb[0], emb[1]):
+                        raise ValueError("catalog signature verification failed")
+                    sig = None
+                    break
+                sig = get_bytes(f"{cdn_base()}/catalog.json.sig")
+                if verify_catalog_signature(data, sig):
+                    break
+                if attempt < 2:
+                    time.sleep((1, 3)[attempt])
+            else:
                 raise ValueError("catalog signature verification failed")
             CDN_DIR.mkdir(parents=True, exist_ok=True)
-            sig_tmp = sig_dest.with_name(f"catalog.json.sig.{os.getpid()}.tmp")
-            sig_tmp.write_bytes(sig.strip() + b"\n")
-            sig_tmp.replace(sig_dest)
+            if sig is not None:
+                sig_tmp = sig_dest.with_name(f"catalog.json.sig.{os.getpid()}.tmp")
+                sig_tmp.write_bytes(sig.strip() + b"\n")
+                sig_tmp.replace(sig_dest)
             tmp = dest.with_name(f"catalog.json.{os.getpid()}.tmp")
             tmp.write_bytes(data)
             tmp.replace(dest)
@@ -315,8 +371,12 @@ def sorted_versions(lib):
 
 
 def _version_key(v):
-    import functools
-    return functools.cmp_to_key(cmp_version)(v)
+    # Tuple key equivalent to cmp_version (parseable > unparseable; release >
+    # prerelease), parsed once per version instead of per comparison.
+    p = parse_version(v)
+    if p:
+        return (1, p[0], p[1], p[2], 0 if p[3] else 1, p[3], "")
+    return (0, 0, 0, 0, 0, "", str(v))
 
 
 def pack_version_entries(pack):
@@ -332,30 +392,46 @@ def pack_version_entries(pack):
     }]
 
 
+def _norm_requested(v):
+    """(token, parts): strip range operators and keep the first specifier
+    ('^15.3.0' / '>=15.3.0, <16' -> '15.3.0', parts=3; '15' -> parts=1).
+    Non-numeric tokens (snapshot ids) pass through with parts=0."""
+    t = str(v or "").strip().lstrip("^~=<>").strip().lstrip("vV")
+    t = re.split(r"[\s|,;]+", t)[0] if t else ""
+    m = re.match(r"^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-+].*)?$", t)
+    parts = 0 if not m else 1 + (m.group(2) is not None) + (m.group(3) is not None)
+    return t, parts
+
+
 def choose_version_entry(pack, requested):
     """(entry, match) — same rules as worker resolveVersion: exact -> minor
-    (same major.minor, newest) -> major (same major, newest) -> latest."""
+    (same major.minor, newest) -> major (same major, newest) -> latest.
+    A partial request resolves at its own precision ('15' is a major spec,
+    not 15.0.x); latest is the newest entry by version, never entries[0]."""
     entries = pack_version_entries(pack)
-    req = str(requested or "").strip().lstrip("v")
+    req, parts = _norm_requested(requested)
     if req:
         for e in entries:
             if str(e.get("version") or "").lstrip("v") == req:
                 return e, "exact"
         pw = parse_version(req)
         if pw:
+            parsed = [(e, parse_version(str(e.get("version") or ""))) for e in entries]
+
             def newest(pred):
-                hits = [e for e in entries if parse_version(str(e.get("version") or "")) and pred(parse_version(str(e["version"])))]
+                hits = [e for e, p in parsed if p and pred(p)]
                 if not hits:
                     return None
-                return sorted(hits, key=lambda e: _version_key(str(e["version"])), reverse=True)[0]
+                return max(hits, key=lambda e: _version_key(str(e["version"])))
 
-            hit = newest(lambda p: p[0] == pw[0] and p[1] == pw[1])
-            if hit:
-                return hit, "minor"
+            if parts >= 2:
+                hit = newest(lambda p: p[0] == pw[0] and p[1] == pw[1])
+                if hit:
+                    return hit, "minor"
             hit = newest(lambda p: p[0] == pw[0])
             if hit:
                 return hit, "major"
-    return entries[0], "latest"
+    return max(entries, key=lambda e: _version_key(str(e.get("version") or ""))), "latest"
 
 
 def resolve_candidates(catalog, needle):
@@ -368,22 +444,28 @@ def resolve_candidates(catalog, needle):
         bare = lid.lstrip("/")
         name = lib["name"].lower()
         aliases = [a.lower() for a in lib.get("aliases", [])]
-        score = 0
+        # Tiered identity: id > name > id tail > alias > name prefix > id
+        # segment > substring. Score = tier*10 + popularity bonus (0..4), so
+        # a tier gap (>=10) can never be crossed by popularity, and a
+        # same-tier rival is within 4 (see ambiguity check in cmd_docs).
+        tier = 0
         if bare == n or lid == n:
-            score = 100
-        elif n in aliases or name == n:
-            score = 96
-        elif name.startswith(n):
-            score = 78
+            tier = 100
+        elif name == n:
+            tier = 95
         elif bare.endswith("/" + n):
-            score = 74
+            tier = 90
+        elif n in aliases:
+            tier = 85
+        elif name.startswith(n):
+            tier = 80
         elif bare.startswith(n + "/") or ("/" + n) in bare:
-            score = 66
+            tier = 70
         elif n in name or any(n in a for a in aliases):
-            score = 52
-        if not score:
+            tier = 60
+        if not tier:
             continue
-        score += min(20, lib.get("popularity") or 0)
+        score = tier * 10 + min(4, (lib.get("popularity") or 0) // 25)
         out.append((score, lib))
     out.sort(key=lambda t: (-t[0], len(t[1]["name"])))
     return out
@@ -394,9 +476,21 @@ def find_library(catalog, needle):
         if lib["id"] == needle:
             return lib, None
     cands = resolve_candidates(catalog, needle)
-    if cands and cands[0][0] >= 74:
+    if cands and cands[0][0] >= 700:  # tier >= 70 (substring-only is too weak)
         return cands[0][1], needle
     return None, needle
+
+
+def ambiguous_fuzzy(catalog, needle, served):
+    """Libraries tied with `served` at the same identity tier for a fuzzy
+    (non-id) needle; [] when served is the clear winner. Same tier means
+    score within the 0..4 popularity bonus, i.e. top-second < 5."""
+    cands = resolve_candidates(catalog, needle)
+    if len(cands) < 2 or cands[0][1]["id"] != served["id"]:
+        return []
+    top = cands[0][0]
+    tied = [lib for s, lib in cands if top - s < 5]
+    return tied if len(tied) > 1 else []
 
 
 # ------------------------------------------------------- query/score (port)
@@ -676,17 +770,21 @@ def run_search(sections, query, lang, limit):
         head = f"{title} {heading}"
         body = str(s.get("content") or "").lower()
         page = str(s.get("page") or "").lower()
-        # IDF df folded into this pass: same substring checks the old
-        # second scan repeated over every prepared section.
-        for t in df:
-            if t in head or t in body or t in page:
+        # Per-term field counts computed ONCE here and reused by the scoring
+        # loop (previously: df substring checks + 5 recounts per term per
+        # section = 8 full scans of the body for every query term).
+        counts = []
+        for t, _w, _i in qterms:
+            c = (head.count(t), body.count(t), page.count(t), title.count(t), heading.count(t))
+            counts.append(c)
+            if c[0] or c[1] or c[2]:
                 df[t] += 1
         dl = (body.count(" ") + 1) + 3 * (head.count(" ") + 1) + 2 * (page.count(" ") + 1)
         # _nt from the already-cleaned title (norm_title(title) recleans it).
         nt = re.sub(r"\(.*$", "", re.sub(r"[`*_]", "", title)).strip()
         prepared.append({**s, "_head": head, "_title": title, "_heading": heading,
                          "_body": body, "_page": page, "_dl": dl,
-                         "_nt": nt})
+                         "_nt": nt, "_counts": counts})
     n = len(prepared)
     avgdl = (sum(p["_dl"] for p in prepared) / n) if n else 1
     idf = {t: math.log(1 + (n - c + 0.5) / (c + 0.5)) for t, c in df.items()}
@@ -706,10 +804,8 @@ def run_search(sections, query, lang, limit):
     for r in prepared:
         cov = 0.0
         base = 0.0
-        for t, w, _ident in qterms:
-            head_tf = r["_head"].count(t)
-            body_tf = r["_body"].count(t)
-            page_tf = r["_page"].count(t)
+        for ci, (t, w, _ident) in enumerate(qterms):
+            head_tf, body_tf, page_tf, title_tf, heading_tf = r["_counts"][ci]
             if head_tf:
                 cov += w * 2
             elif body_tf:
@@ -717,7 +813,7 @@ def run_search(sections, query, lang, limit):
             # Field weights approximating FTS bm25(title 12, heading 5, body 1,
             # page 2), damped because one shared saturation curve would pin
             # every title hit at the cap.
-            tf = body_tf + 6 * r["_title"].count(t) + 3 * r["_heading"].count(t) + 2 * page_tf
+            tf = body_tf + 6 * title_tf + 3 * heading_tf + 2 * page_tf
             if tf:
                 k1, b = 1.2, 0.75
                 base += idf[t] * (tf * (k1 + 1)) / (tf + k1 * (1 - b + b * r["_dl"] / avgdl))
@@ -889,12 +985,18 @@ def registry_suggestions(name):
     q = str(name or "").strip()
     if not q or len(q) > 80:
         return []
-    out = []
     slug = re.sub(r"[^A-Za-z0-9_.-]+", "-", q).strip("-").lower()
-    try:
+
+    # Three registries in parallel: sequential worst case was 3 x 5s of pure
+    # waiting on the unknown-library path. Each fetcher swallows its errors.
+    def _npm():
         import urllib.parse
 
-        data = _fetch_json(f"https://registry.npmjs.org/-/v1/search?text={urllib.parse.quote(q)}&size=3")
+        try:
+            data = _fetch_json(f"https://registry.npmjs.org/-/v1/search?text={urllib.parse.quote(q)}&size=3")
+        except Exception:
+            return []
+        out = []
         for obj in (data or {}).get("objects") or []:
             pkg = obj.get("package") or {}
             links = pkg.get("links") or {}
@@ -905,37 +1007,46 @@ def registry_suggestions(name):
                 "repository": links.get("repository"),
                 "url": links.get("npm"),
             })
-    except Exception:
-        pass
-    try:
+        return out
+
+    def _crates():
         import urllib.parse
 
-        data = _fetch_json(f"https://crates.io/api/v1/crates?q={urllib.parse.quote(q)}&per_page=3")
-        for c in (data or {}).get("crates") or []:
-            out.append({
-                "registry": "crates.io", "name": c.get("name"),
-                "version": c.get("max_stable_version"),
-                "homepage": c.get("homepage"),
-                "repository": c.get("repository"),
-                "url": f"https://crates.io/crates/{c.get('name')}",
-            })
-    except Exception:
-        pass
-    if slug:
+        try:
+            data = _fetch_json(f"https://crates.io/api/v1/crates?q={urllib.parse.quote(q)}&per_page=3")
+        except Exception:
+            return []
+        return [{
+            "registry": "crates.io", "name": c.get("name"),
+            "version": c.get("max_stable_version"),
+            "homepage": c.get("homepage"),
+            "repository": c.get("repository"),
+            "url": f"https://crates.io/crates/{c.get('name')}",
+        } for c in (data or {}).get("crates") or []]
+
+    def _pypi():
+        if not slug:
+            return []
         try:
             data = _fetch_json(f"https://pypi.org/pypi/{slug}/json")
-            info = (data or {}).get("info") or {}
-            if info.get("name"):
-                out.append({
-                    "registry": "pypi", "name": info.get("name"),
-                    "version": info.get("version"),
-                    "homepage": info.get("home_page") or info.get("project_url"),
-                    "repository": (info.get("project_urls") or {}).get("Repository") or (info.get("project_urls") or {}).get("Homepage"),
-                    "url": info.get("project_url") or f"https://pypi.org/project/{info.get('name')}/",
-                })
         except Exception:
-            pass
-    return [s for s in out if s.get("name")][:6]
+            return []
+        info = (data or {}).get("info") or {}
+        if not info.get("name"):
+            return []
+        return [{
+            "registry": "pypi", "name": info.get("name"),
+            "version": info.get("version"),
+            "homepage": info.get("home_page") or info.get("project_url"),
+            "repository": (info.get("project_urls") or {}).get("Repository") or (info.get("project_urls") or {}).get("Homepage"),
+            "url": info.get("project_url") or f"https://pypi.org/project/{info.get('name')}/",
+        }]
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        parts = list(ex.map(lambda f: f(), (_npm, _crates, _pypi)))
+    return [s for part in parts for s in part if s.get("name")][:6]
 
 
 # ------------------------------------------------------------------ commands
@@ -994,8 +1105,9 @@ def cmd_versions(library_id):
 
 
 # ------------------------------------------------- manifest version detect
-# ponytail: lockfile (exact) beats manifest range in the same dir; nearest
-# dir wins. Ancestors walked to the .git root (no .git = filesystem root).
+# ponytail: exact hits (lockfile/node_modules) beat manifest ranges across
+# the whole walk; nearest dir wins within each class. Ancestors walked to
+# the .git root (no .git: stop at $HOME when cwd is under it, else root).
 # YAML lockfiles (yarn Berry/pnpm) not parsed — no stdlib YAML; upgrade path
 # is a tolerant line parser if those prove common in the wild.
 
@@ -1023,7 +1135,14 @@ def _dep_names(lib):
     pkg = lib.get("package") or vs.get("package")
     ptype = lib.get("package_type") or vs.get("type")
     if pkg and ptype not in ("static", "github-tags"):
-        names.add(_norm_name(pkg))
+        canon = _norm_name(pkg)
+        names.add(canon)
+        # Canonical package known: bare names must not let other scopes
+        # (@evil/react-query) or the bare last segment claim a match via
+        # _name_hit's scoped fallback. Keep only the canonical name and
+        # slash-bearing names (catalog id path); unscoped deps then match
+        # only when they are the canonical package itself.
+        names = {canon} | {n for n in names if "/" in n}
     return {n for n in names if n}
 
 
@@ -1281,18 +1400,27 @@ def detect_manifest_version(lib):
         cwd = Path.cwd()
     except Exception:
         return None, None, False
+    try:
+        home = Path.home().resolve()
+    except Exception:
+        home = None
+    under_home = bool(home) and (cwd == home or home in cwd.parents)
     dirs = []
     for dirpath in [cwd, *cwd.parents]:
+        if under_home and dirpath == home and dirpath != cwd:
+            break  # $HOME itself is not the project dir for a nested cwd
         dirs.append(dirpath)
         if (dirpath / ".git").exists():
             break
+        if under_home and dirpath == home:
+            break
+    # Exact (lockfile/node_modules) anywhere in the walk beats a manifest
+    # range in a nearer dir (e.g. workspace root lock vs child package.json).
     for dirpath in dirs:
-        hit = _lockfile_versions(dirpath, names, lid)
+        hit = _lockfile_versions(dirpath, names, lid) or _installed_version(dirpath, names, lid)
         if hit:
             return hit[0], hit[1], True
-        hit = _installed_version(dirpath, names, lid)
-        if hit:
-            return hit[0], hit[1], True
+    for dirpath in dirs:
         hit = _manifest_versions(dirpath, names, lid)
         if hit:
             return hit[0], hit[1], False
@@ -1339,6 +1467,19 @@ def cmd_docs(library_id, query, version, lang, limit, strict=False):
         pack = load_pack(lib)
     except Exception:
         fail(CDN_DOWN)
+    # Fuzzy name tied at the same identity tier as another library: refuse
+    # instead of silently searching the top hit (wrong-place guarantee).
+    # An exact id never reaches this branch (resolved_from is None).
+    if resolved_from:
+        tied = ambiguous_fuzzy(catalog, library_id, lib)
+        if tied:
+            print_json({
+                "ok": False,
+                "error": f"ambiguous_library: '{library_id}' matches multiple indexed libraries at the same identity tier; re-run docs with an exact id from candidates (or ask the user once)",
+                "candidates": [{"id": c["id"], "name": c["name"]} for c in tied],
+                "resolved_from": resolved_from,
+            })
+            sys.exit(1)
     if not _docs_budget_ok():
         fail("docs budget exceeded (EDITIO_MAX_DOCS_PER_HOUR/hour); answer with the evidence you have or fall back to the official docs")
 
@@ -1347,8 +1488,19 @@ def cmd_docs(library_id, query, version, lang, limit, strict=False):
     # cwd..git-root, so an agent that forgets --version still gets an
     # honest requested_version and match instead of silently serving latest.
     version_source = "explicit" if version else None
-    version_exact = bool(version)
-    if not version:
+    version_exact = False
+    if version:
+        # Normalize range-style explicit versions ('^15.3.0', '>=15, <16')
+        # to the bare specifier actually searched; exact only when the
+        # caller gave a full (3-part) or snapshot specifier unchanged.
+        raw = str(version).strip()
+        norm, parts = _norm_requested(version)
+        if norm.lower() in ("latest", "*", "x", ""):
+            version = None  # explicit latest: skip manifest detection below
+        else:
+            version = norm
+            version_exact = norm == raw.lstrip("vV") and (parts == 3 or parts == 0)
+    if not version and not version_source:
         version, version_source, version_exact = detect_manifest_version(lib)
 
     # Multi-version packs: pick the retained entry the request resolves to

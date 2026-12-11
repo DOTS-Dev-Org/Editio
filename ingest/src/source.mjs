@@ -44,8 +44,16 @@ export async function sparseCheckout({ repo, docsPath, branch = "HEAD" }) {
 export async function resolveDocsRef({ repo, docsRef, version, versionRef }) {
   const url = `https://github.com/${repo}.git`;
   const versionRefSafe = safeRef(versionRef);
+  // {major}/{minor} placeholders: release-line branches like `4.2.x` for
+  // repos whose docs live on the release branch (spring-boot: branch docs
+  // track the current release line; missing branch falls through to tags).
+  const vm = /^v?(\d+)(?:\.(\d+))?/.exec(String(version ?? "").trim());
+  const expandDocsRef = (tpl) => String(tpl)
+    .replaceAll("{version}", String(version ?? ""))
+    .replaceAll("{major}", vm?.[1] ?? "")
+    .replaceAll("{minor}", vm?.[2] ?? "");
   const candidates = [
-    docsRef ? safeRef(String(docsRef).replaceAll("{version}", String(version ?? ""))) : null,
+    docsRef ? safeRef(expandDocsRef(docsRef)) : null,
     versionRefSafe,
     version && version !== "latest" ? safeRef(`v${version}`) : null,
     version && version !== "latest" ? safeRef(String(version)) : null,

@@ -1,7 +1,10 @@
 /**
  * editio — version-aware documentation API on Cloudflare Workers + D1 (FTS5).
  *
- * Public:
+ * Local dev only (`cd worker && npx wrangler dev`, remote D1): there is NO
+ * public URL (permanent rule — workers_dev/preview_urls always false; the
+ * deployed Worker runs only its daily maintenance cron, and clients read
+ * static CDN packs, never this API):
  *   GET /v1/search?libraryName=             resolve library -> libraryId
  *   GET /v1/libraries?q=                    browse
  *   GET /v1/versions?libraryId=
@@ -9,13 +12,12 @@
  *   GET /v1/section?libraryId=&key=
  *   GET /v1/stats
  *
- * Admin (X-Admin-Token):
- *   POST /v1/admin/ingest                   push chunks
+ * Ingest writes D1 directly over the Cloudflare REST API (ingest/src/d1.mjs);
+ * the former POST /v1/admin/ingest route is gone.
  */
 
 interface Env {
   DB: D1Database;
-  ADMIN_TOKEN?: string;
 }
 
 type Match = "exact" | "minor" | "major" | "latest" | "none";
@@ -123,7 +125,7 @@ function err(message: string, status = 400, code = "bad_request") {
 /* semver                                                              */
 /* ------------------------------------------------------------------ */
 
-function parseVersion(v: string): { major: number; minor: number; patch: number; pre: string } | null {
+function parseVersion(v: string): { major: number; minor: number; patch: number; pre: string; parts: number } | null {
   const m = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-+](.*))?$/.exec(v.trim());
   if (!m) return null;
   return {
@@ -131,6 +133,7 @@ function parseVersion(v: string): { major: number; minor: number; patch: number;
     minor: Number(m[2] ?? 0),
     patch: Number(m[3] ?? 0),
     pre: m[4] ?? "",
+    parts: 1 + (m[2] !== undefined ? 1 : 0) + (m[3] !== undefined ? 1 : 0),
   };
 }
 
@@ -184,7 +187,9 @@ async function resolveVersion(
   if (!rows.length) return { served: null, match: "none", available, ...meta(null) };
 
   const latest = available[0];
-  const req = (requested ?? "").trim().replace(/^v/, "");
+  // Strip range operators and keep the first specifier, mirroring the
+  // client's _norm_requested ('^15.3.0' / '>=15, <16' -> '15.3.0').
+  const req = (requested ?? "").trim().replace(/^[\^~=<>]+/, "").trim().replace(/^v/i, "").split(/[\s|,;]+/)[0] ?? "";
   if (!req) return { served: latest, match: "latest", available, ...meta(latest) };
 
   // exact
@@ -193,16 +198,18 @@ async function resolveVersion(
 
   const want = parseVersion(req);
   if (want) {
-    // minor: 5.9.x
-    const minorHits = rows
-      .filter((r) => {
-        const p = parseVersion(r.version);
-        return p && p.major === want.major && p.minor === want.minor;
-      })
-      .map((r) => r.version)
-      .sort(cmpVersion)
-      .reverse();
-    if (minorHits.length) return { served: minorHits[0], match: "minor", available, ...meta(minorHits[0]) };
+    // minor: 5.9.x — only when the request names a minor ('15' is major-only)
+    if (want.parts >= 2) {
+      const minorHits = rows
+        .filter((r) => {
+          const p = parseVersion(r.version);
+          return p && p.major === want.major && p.minor === want.minor;
+        })
+        .map((r) => r.version)
+        .sort(cmpVersion)
+        .reverse();
+      if (minorHits.length) return { served: minorHits[0], match: "minor", available, ...meta(minorHits[0]) };
+    }
 
     // major: 5.x
     const majorHits = rows

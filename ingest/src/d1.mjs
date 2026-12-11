@@ -1,6 +1,7 @@
 /**
- * Direct D1 access over the Cloudflare REST API (the public read API exists
- * on workers.dev, but writes go through this direct path).
+ * Direct D1 access over the Cloudflare REST API. There is no public API
+ * (permanent rule): the Worker has no public URL and runs only its daily
+ * cron; its /v1/* routes serve solely under local `wrangler dev`.
  *
  * Auth: EDITIO_CF_API_TOKEN / EDITIO_CF_ACCOUNT_ID (aliases CLOUDFLARE_API_TOKEN /
  * CLOUDFLARE_ACCOUNT_ID). The token needs D1 Edit; the quota guard also needs

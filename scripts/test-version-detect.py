@@ -10,10 +10,15 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# Hermetic: temp HOME (usage.json budget state) + local docs budget disabled
+# for tests (AGENTS.md), else the real ~/.editio state can fail this run.
+os.environ["HOME"] = tempfile.mkdtemp(prefix="editio-version-test-")
+os.environ["EDITIO_MAX_DOCS_PER_HOUR"] = "0"
 spec = importlib.util.spec_from_file_location(
     "editio_search", ROOT / "cli/skills/editio/scripts/editio_search.py")
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
+REAL_FIND_LIBRARY = mod.find_library  # docs_out below stubs mod.find_library
 
 fails = 0
 total = 0
@@ -185,6 +190,128 @@ o = docs_out({"upstream_version": "4.173.1"}, "4.173.1")
 check_eq("current with upstream", o.get("behind_upstream"), False)
 o = docs_out({}, "4.173.0")
 check_eq("no upstream -> fields omitted", "upstream_latest" in o, False)
+
+# ---------------------------------------------------------------------------
+# Guarantee: correct place + correct version (regression tests).
+# Wrong place: a canonical npm package must not let other scopes (or the
+# bare last segment) claim its version; an exact lockfile anywhere up to
+# the .git root beats a nearer manifest range; no-.git walks stop at $HOME.
+TQ = {"id": "/TanStack/query", "name": "TanStack Query",
+      "aliases": ["react query"], "package": "@tanstack/react-query",
+      "package_type": "npm"}
+check("wrong scope @evil/react-query ignored",
+      {"package.json": '{"dependencies": {"@evil/react-query": "^9.9.9"}}'},
+      TQ, (None, None, False))
+check("wrong scope @evil/query ignored",
+      {"package.json": '{"dependencies": {"@evil/query": "^9.9.9"}}'},
+      TQ, (None, None, False))
+check("root lock beats child range (same repo)",
+      {".git/HEAD": "x",
+       "package-lock.json": '{"packages": {"node_modules/next": {"version": "15.3.4"}}}',
+       "sub/package.json": '{"dependencies": {"next": "^15.0.0"}}'},
+      NEXT, ("15.3.4", "package-lock.json", True), cwd_rel="sub")
+
+
+def check_home_bound():
+    global fails, total
+    total += 1
+    with tempfile.TemporaryDirectory() as d:
+        home = Path(d) / "home"
+        home.mkdir(parents=True)
+        (home / "package.json").write_text('{"dependencies": {"next": "^15.0.0"}}')
+        cwd = home / "proj" / "a" / "b"
+        cwd.mkdir(parents=True)
+        oldcwd, oldhome = os.getcwd(), os.environ.get("HOME")
+        os.environ["HOME"] = str(home)
+        os.chdir(cwd)
+        try:
+            got = mod.detect_manifest_version(NEXT)
+        finally:
+            os.chdir(oldcwd)
+            if oldhome is None:
+                os.environ.pop("HOME", None)
+            else:
+                os.environ["HOME"] = oldhome
+    want = (None, None, False)
+    ok = got == want
+    fails += 0 if ok else 1
+    print(f"{'PASS' if ok else 'FAIL'}  {'no-.git walk stops at $HOME':<34} got={got} want={want}")
+
+
+check_home_bound()
+
+# Correct version: partial/range requests resolve by their own precision;
+# 'latest' fallback is the max version, never entries[0] by position.
+PACK = {"versions": [{"version": v} for v in
+                     ("15.0.1", "16.1.0", "15.3.9", "15.5.2", "14.2.0")]}
+for req, want in [("15", ("15.5.2", "major")), ("15.3", ("15.3.9", "minor")),
+                  ("15.3.0", ("15.3.9", "minor")), ("^15.3.0", ("15.3.9", "minor")),
+                  (">=15.3.0", ("15.3.9", "minor")), ("v15.3.9", ("15.3.9", "exact")),
+                  (None, ("16.1.0", "latest")), ("latest", ("16.1.0", "latest")),
+                  ("9.9.9", ("16.1.0", "latest"))]:
+    e, match = mod.choose_version_entry(PACK, req)
+    check_eq(f"choose {req!r}", (e["version"], match), want)
+snap = {"versions": [{"version": "snapshot-abc"}, {"version": "1.2.3"}]}
+e, match = mod.choose_version_entry(snap, "snapshot-abc")
+check_eq("choose snapshot exact", (e["version"], match), ("snapshot-abc", "exact"))
+
+# Correct place: primary identity (name/id) outranks alias claims from other
+# libraries (real-catalog shape: NestJS claims aliases node/typescript).
+mod.find_library = REAL_FIND_LIBRARY  # undo the docs_out stub above
+REALISH = {"libraries": [
+    {"id": "/nestjs/docs.nestjs.com", "name": "NestJS", "popularity": 63,
+     "aliases": ["decorators", "nest", "nestjs", "node", "typescript"]},
+    {"id": "/nodejs/node", "name": "Node.js", "popularity": 96,
+     "aliases": ["node api", "node.js", "npm"]},
+    {"id": "/microsoft/TypeScript-Website", "name": "TypeScript", "popularity": 100,
+     "aliases": ["ts"]},
+    {"id": "/reactjs/react.dev", "name": "React", "popularity": 98, "aliases": ["hooks"]},
+    {"id": "/facebook/react-native-website", "name": "React Native", "popularity": 65,
+     "aliases": ["react", "react native"]},
+]}
+for needle, want_id in [("node", "/nodejs/node"), ("typescript", "/microsoft/TypeScript-Website"),
+                        ("react", "/reactjs/react.dev"), ("nest", "/nestjs/docs.nestjs.com")]:
+    lib, _ = mod.find_library(REALISH, needle)
+    check_eq(f"find {needle!r}", lib["id"] if lib else None, want_id)
+
+
+# Ambiguous fuzzy name: docs must refuse (listing candidates) instead of
+# silently searching the top hit; an exact id still serves.
+def fresh_mod():
+    s = importlib.util.spec_from_file_location("editio_search2", ROOT / "cli/skills/editio/scripts/editio_search.py")
+    m2 = importlib.util.module_from_spec(s)
+    s.loader.exec_module(m2)
+    return m2
+
+
+def docs_call(m2, needle):
+    import contextlib
+    import io
+    import json as _json
+    cat = {"libraries": [
+        {"id": "/a/foo", "name": "Foo", "popularity": 50, "aliases": ["foo-a"]},
+        {"id": "/b/foo", "name": "Foo", "popularity": 50, "aliases": ["foo-b"]},
+    ]}
+    m2.load_catalog = lambda force=False: cat
+    m2.load_pack = lambda l: {"version": "1.0.0", "sections": []}
+    buf = io.StringIO()
+    code = None
+    with contextlib.redirect_stdout(buf):
+        try:
+            m2.cmd_docs(needle, "q", None, None, 1)
+        except SystemExit as ex:
+            code = ex.code
+    return code, _json.loads(buf.getvalue() or "{}")
+
+
+m2 = fresh_mod()
+code, out = docs_call(m2, "foo")
+check_eq("ambiguous fuzzy refused", (code, out.get("ok"), "ambiguous" in (out.get("error") or ""),
+                                     sorted(c["id"] for c in out.get("candidates", []))),
+         (1, False, True, ["/a/foo", "/b/foo"]))
+code, out = docs_call(m2, "/a/foo")
+check_eq("exact id still serves", (code, out.get("ok"), out.get("library", {}).get("id")),
+         (None, True, "/a/foo"))
 
 print(f"\n{total - fails}/{total} checks passed")
 sys.exit(1 if fails else 0)
