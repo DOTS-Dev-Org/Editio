@@ -1,6 +1,6 @@
 {
   "name": "@dots_software/editio",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Editio — version-aware library docs for coding agents: installer CLI + agent skill (CDN packs, local search)",
   "type": "module",
   "bin": { "editio": "cli/bin/editio.mjs" },

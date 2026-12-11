@@ -55,7 +55,7 @@ SKILL.md + editio_search.py  ──►  agent  (lokal arama)     editio_web demo
 ```bash
 npm i -g @dots_software/editio            # npm (önerilen)
 # npm i -g github:DOTS-Dev-Org/editio       # alternatif: GitHub'dan
-# npm pack && npm i -g ./dots_software-editio-1.0.1.tgz  # checkout'tan tarball
+# npm pack && npm i -g ./dots_software-editio-1.0.2.tgz  # checkout'tan tarball
 # npm link                                  # geliştirme (repo kökünden)
 
 editio setup                        # skill'i + scriptleri claude/opencode/agents'e kurar (global)

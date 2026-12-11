@@ -1,6 +1,6 @@
 ---
 name: editio
-description: Version-aware library/framework docs (API, config, migration, errors) from a 135-library local index. Use for any library-specific API question or code written against a dependency.
+description: Docs for the exact library version a project uses (135 libraries: React, Next.js, Tailwind, FastAPI, Django, Stripe, ...). Use BEFORE writing or editing any code that imports a library or framework, even a small file or an API you think you know, because APIs change between versions; also for library API, config, migration and error questions.
 ---
 
 # editio
