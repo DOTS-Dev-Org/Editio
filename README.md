@@ -413,3 +413,16 @@ scripts/d1-maintenance.sql        post-quota D1 maintenance (the cron runs the s
   When changing ranking signals, update both implementations
   (`worker/src/index.ts` `runSearch` ↔ `editio_search.py` `run_search`) and
   run both tests.
+
+## Disclaimer
+
+This documentation and the indexed content are provided "as is", without
+warranty of any kind, express or implied, including accuracy,
+completeness, or fitness for a particular purpose. Indexed upstream
+documentation may change or contain errors; no guarantee is made that
+the content here is error-free. The maintainers accept no responsibility
+or liability for errors in this documentation or for any loss or damage
+arising from its use or reliance on it. The user is solely responsible
+for verifying all information against the official documentation and for
+how they apply it in their own environment and projects. Use is at the
+user's own risk.

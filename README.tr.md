@@ -390,3 +390,16 @@ scripts/d1-maintenance.sql        kota sonrası D1 bakımı (cron aynısını ç
   sinyallerini değiştirirken iki implementasyonu da güncelle
   (`worker/src/index.ts` `runSearch` ↔ `editio_search.py` `run_search`)
   ve her iki testi de koş.
+
+## Sorumluluk reddi
+
+Bu dokümantasyon ve indekslenen içerik "olduğu gibi" sunulur; doğruluk,
+eksiksizlik veya belirli bir amaca uygunluk dahil olmak üzere açık ya da
+zımni hiçbir garanti verilmez. İndekslenen upstream dokümantasyon
+değişebilir veya hata içerebilir; buradaki içeriğin hatasız olduğu
+garanti edilmez. Bu dokümantasyondaki hatalardan ya da dokümantasyonun
+kullanılmasından veya ona güvenilmesinden doğan kayıp ve zararlardan
+bakımını yapanlar hiçbir sorumluluk kabul etmez. Bilgilerin tamamını
+resmî dokümana karşı doğrulamak ve kendi ortamında, kendi projesinde
+uygulamak kullanıcının tek başına sorumluluğundadır. Kullanım riski
+kullanıcıya aittir.
