@@ -1,0 +1,22 @@
+# editio — agent map (read this, not README.md: 462 lines)
+
+## Map
+- `cli/skills/editio/scripts/editio_search.py` — agent query path (resolve/docs/versions over CDN packs). 1388 lines: grep `def `, read only the needed function.
+- `cli/skills/editio/SKILL.md` — skill instructions installed to agents.
+- `worker/src/index.ts` — public HTTP API (D1 FTS5).
+- `ingest/src/*.mjs` — crawl/parse/push pipeline; `run.mjs` entry, `check-stale.mjs` staleness.
+- `docs-sources.json` — library catalog (single huge file: grep `"id"`, never read whole).
+- `scripts/` — probes/checks/build-cdn/deploy.
+
+## Token/speed rules
+- Search with `rg` (respects .gitignore: 42 files). Never `grep -r .`: measured 21.0s over 370MB vs rg 0.042s, plus noisy hits.
+- Never scan/read: `cdn-dist/` (51M packs), `worker/node_modules/` (318M), `.tmp/`.
+- Docs queries: `EDITIO_MAX_DOCS_PER_HOUR=0` disables local budget for tests. Local CDN test: `python3 -m http.server 8791 --directory cdn-dist` + `EDITIO_CDN=http://127.0.0.1:8791`.
+- Reply in Turkish, caveman style (global rules); commit subjects Turkish, short: `alan: değişiklik`.
+
+## Verify (fast, no network)
+```bash
+node --check cli/bin/editio.mjs ingest/src/*.mjs scripts/*.mjs
+python3 -m py_compile cli/skills/editio/scripts/editio_search.py
+python3 -m json.tool docs-sources.json >/dev/null
+```
