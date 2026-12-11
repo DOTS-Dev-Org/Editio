@@ -17,11 +17,15 @@ Adı Latince *editio* (basım/edisyon): her yanıt hangi edisyondan geldiğini t
 - İletişim / destek: <supporteditio@dots.net.tr>
 - Kapsam: **118 kütüphane** kataloğu; Rust/Go, frontend (Tailwind, shadcn/ui, Radix, TanStack Router, Redux Toolkit, Motion, Three.js, R3F, Zod), AI/ML (LangChain, LangGraph, LlamaIndex, OpenAI/Anthropic/Google SDK, MCP, Ollama, vLLM, llama.cpp, Transformers, Diffusers, Docling, Unstructured, PyMuPDF), mobil/masaüstü (SwiftUI, SwiftData, Jetpack Compose, Expo, Tauri, Avalonia), backend/altyapı (tRPC, Auth.js, Clerk, Better Auth, Stripe, Cloudflare Workers, Hono, Docker Compose, Kubernetes, Supabase, SQLAlchemy, Alembic, Mongoose, Firebase) ve medya (LiveKit Agents, Deepgram, ElevenLabs, FFmpeg) dahil
 - İndeks: **118 kütüphane · ~130K section · ~129 MB** — tamamı `editio` hesabındaki D1'de. Canlı durum: <https://editiocdn.dots.net.tr/stats.json>. Günlük tazeleme: GitHub Actions `refresh-index` (bkz. "Günlük tazeleme").
+- İstemci: `SKILL.md` + `scripts/editio_search.py` (CDN paketleri, lokal arama); `editio` CLI yalnızca kurulum (`setup`/`config`) içindir, veri sorgusu yapmaz
+- Kalite: 21 soruluk eval → **top-1 %100, top-5 %100**
+
+<details>
+<summary><strong>Mimari, backend ve CDN detayları</strong></summary>
+
 - Assembly: resmî **NASM** manual kaynağı (`netwide-assembler/nasm`, BSD-2-Clause)
 - Backend: D1 (SQLite **FTS5**, harici içerik tablosu) + günlük bakım cron'lu Worker (public URL yok, `workers_dev = false`, `preview_urls = false`) — AI Search yok, sıfır vektör maliyeti
 - CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (`dots.net.tr` zone'unun hesabı). Statik `catalog.json`/`stats.json` + kütüphane başına immutable paketler (`packs/<10hex>.gz`, 118 paket ~39 MB). Cache Rules: katalog 1 saat, paketler 1 yıl. Upload katalogu `max-age=3600` ile yazar, ama `dots.net.tr` zone'unun Browser Cache TTL ayarı (8 saat) tarayıcıya giden başlığı `max-age=28800`'e yükseltir; skill kendi 1 saatlik TTL'ini kullandığı için etkilenmez, tarayıcı demosu kataloğu 8 saate kadar eski görebilir. WAF allowlist (`scripts/cdn-guard.mjs`, `upload-cdn.sh` her publish'te katalogdan önce günceller): CDN host'unda yalnızca query'siz `GET` + `/catalog.json`, `/stats.json` ve yeni/canlı katalogdaki paket yolları geçer; HEAD, query string ve bilinmeyen path 403 — cache'i atlayıp R2 Class B faturası üretemezler. Free planda regex yok ve kural ifadesi 4096 karakterle sınırlı, bu yüzden paket adları kısa hash (~170 pakete kadar sığar, %85'te uyarı). `MIVO_CF_API_TOKEN` Zone WAF Edit yetkisi ister; istemci katalog cache'i de 1 saat (günlük yeniden build ile uyumlu). CORS: `dots.net.tr` response header kuralı CDN host'una `Access-Control-Allow-Origin: *` ekler (site demosu tarayıcıdan okur). Skill (`editio_search.py`) aramayı istemcide yapar; Worker/D1 okuma yolunda yoktur ve API fallback'i yoktur (public Worker isteği reddedilse bile ücretlidir). Yenileme: günlük workflow'da otomatik (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), manuel de aynı komutlarla
-- İstemci: `SKILL.md` + `scripts/editio_search.py` (CDN paketleri, lokal arama); `editio` CLI yalnızca kurulum (`setup`/`config`) içindir, veri sorgusu yapmaz
-- Kalite: 21 soruluk eval → **top-1 %100, top-5 %100**
 
 ```
 GitHub docs repos
@@ -35,6 +39,8 @@ CDN (R2 + edge cache + WAF allowlist)  catalog.json · stats.json · packs/<hash
       ▼
 SKILL.md + editio_search.py  ──►  agent  (lokal arama)     editio_web demo (tarayıcıda arama)
 ```
+
+</details>
 
 ## Hızlı başlangıç
 
@@ -119,6 +125,9 @@ gerekmez):
 - RST rolleri (`:class:`X``, `:meth:`X``) → satır içi kod
 - MDX sarmalayıcı etiketleri (`<DeepDive>`, `</Note>`) → atılır
 - Uzun bölümler kesilirken açık kalan fence kapatılır
+
+<details>
+<summary><strong>Ingestion ve günlük tazeleme — operasyon detayları</strong></summary>
 
 ## Ingestion
 
@@ -227,6 +236,11 @@ kontrol edildi. Stripe Node sürümü `pending` kaldıysa
 `scripts/d1-maintenance.sql` bunu `ready` yapar; yeni sürümler için normal
 `--all` ingest'i kullanılır.
 
+</details>
+
+<details>
+<summary><strong>Kalite ölçümü ve canlı doğrulama — detaylar</strong></summary>
+
 ## Kalite ölçümü
 
 > Önkoşul: `eval`/`probe`/`check-format` için `cd worker && npx wrangler dev` çalışıyor olmalı (scriptler default `http://localhost:8787` kullanır; public API yok). `test-cdn-search.py` canlı CDN'den indirir, `sql-check.mjs` yereldir.
@@ -276,6 +290,8 @@ Eski `editio-verify` kopyası (DOTSSOFTWARE hesabı) emekliye ayrıldı; bakım�
 ikinci D1 kotası gereksizdi. Cron 00:07 UTC'de production D1 üzerinde bakımı
 çalıştırır.
 
+</details>
+
 ## Sürüm politikası
 
 1. `exact` → 2. `minor` (`5.9.x`) → 3. `major` (`5.x`) → 4. `latest`.
@@ -304,6 +320,9 @@ ikinci D1 kotası gereksizdi. Cron 00:07 UTC'de production D1 üzerinde bakımı
 | Ruby / Artistic | Ruby, Perl | |
 
 Her yanıt `license` + `source_url` döndürür. Lisansı belirsiz kaynak indekse alınmaz.
+
+<details>
+<summary><strong>Deploy ve dizin düzeni — operasyon detayları</strong></summary>
 
 ## Deploy
 
@@ -357,6 +376,8 @@ scripts/verify-new-libraries.mjs  54 yeni kaynağın canlı doğrulaması
 scripts/d1-maintenance.sql        kota sonrası D1 bakımı (cron aynısını çalıştırır)
 ```
 
+</details>
+
 ## Bilinen sınırlar
 
 - Kütüphane başına **tek sürüm** indekslenir (upstream varsayılan dal). Eski
@@ -391,15 +412,7 @@ scripts/d1-maintenance.sql        kota sonrası D1 bakımı (cron aynısını ç
   (`worker/src/index.ts` `runSearch` ↔ `editio_search.py` `run_search`)
   ve her iki testi de koş.
 
+
 ## Sorumluluk reddi
 
-Bu dokümantasyon ve indekslenen içerik "olduğu gibi" sunulur; doğruluk,
-eksiksizlik veya belirli bir amaca uygunluk dahil olmak üzere açık ya da
-zımni hiçbir garanti verilmez. İndekslenen upstream dokümantasyon
-değişebilir veya hata içerebilir; buradaki içeriğin hatasız olduğu
-garanti edilmez. Bu dokümantasyondaki hatalardan ya da dokümantasyonun
-kullanılmasından veya ona güvenilmesinden doğan kayıp ve zararlardan
-bakımını yapanlar hiçbir sorumluluk kabul etmez. Bilgilerin tamamını
-resmî dokümana karşı doğrulamak ve kendi ortamında, kendi projesinde
-uygulamak kullanıcının tek başına sorumluluğundadır. Kullanım riski
-kullanıcıya aittir.
+"Olduğu gibi" sunulur, garanti verilmez. Hatalardan ve kullanımdan doğan zararlardan bakımını yapanlar sorumlu değildir. Resmî dokümana karşı doğrulayın — sorumluluk kullanıcıya aittir, kullanım riski kullanıcınındır.

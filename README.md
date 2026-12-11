@@ -19,11 +19,15 @@ edition it came from.
 - Contact / support: <supporteditio@dots.net.tr>
 - Scope: **118-library** catalog; including Rust/Go, frontend (Tailwind, shadcn/ui, Radix, TanStack Router, Redux Toolkit, Motion, Three.js, R3F, Zod), AI/ML (LangChain, LangGraph, LlamaIndex, OpenAI/Anthropic/Google SDK, MCP, Ollama, vLLM, llama.cpp, Transformers, Diffusers, Docling, Unstructured, PyMuPDF), mobile/desktop (SwiftUI, SwiftData, Jetpack Compose, Expo, Tauri, Avalonia), backend/infrastructure (tRPC, Auth.js, Clerk, Better Auth, Stripe, Cloudflare Workers, Hono, Docker Compose, Kubernetes, Supabase, SQLAlchemy, Alembic, Mongoose, Firebase) and media (LiveKit Agents, Deepgram, ElevenLabs, FFmpeg)
 - Index: **118 libraries · ~130K sections · ~129 MB** — all in D1 in the `editio` account. Live status: <https://editiocdn.dots.net.tr/stats.json>. Daily refresh: GitHub Actions `refresh-index` (see "Daily refresh").
+- Client: `SKILL.md` + `scripts/editio_search.py` (CDN packs, local search); the `editio` CLI is only for installation (`setup`/`config`) and makes no data queries
+- Quality: 21-query eval → **top-1 100%, top-5 100%**
+
+<details>
+<summary><strong>Architecture, backend & CDN details</strong></summary>
+
 - Assembly: official **NASM** manual source (`netwide-assembler/nasm`, BSD-2-Clause)
 - Backend: D1 (SQLite **FTS5**, external-content table) + Worker with a daily maintenance cron (no public URL, `workers_dev = false`, `preview_urls = false`) — no AI Search, zero vector cost
 - CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (the `dots.net.tr` zone's account). Static `catalog.json`/`stats.json` + immutable per-library packs (`packs/<10hex>.gz`, 118 packs ~39 MB). Cache Rules: catalog 1 hour, packs 1 year. Upload writes the catalog with `max-age=3600`, but the `dots.net.tr` zone's Browser Cache TTL setting (8 hours) raises the browser-facing header to `max-age=28800`; the skill uses its own 1-hour TTL so it is unaffected, while the browser demo may see the catalog up to 8 hours stale. WAF allowlist (`scripts/cdn-guard.mjs`, updated by `upload-cdn.sh` before the catalog on every publish): on the CDN host only query-less `GET` plus `/catalog.json`, `/stats.json` and pack paths from the new/live catalog pass; HEAD, query strings and unknown paths get 403 — they cannot bypass the cache and generate R2 Class B charges. The Free plan has no regex and the rule expression is capped at 4096 characters, so pack names are short hashes (fits ~170 packs, warns at 85%). `MIVO_CF_API_TOKEN` needs Zone WAF Edit permission; the client catalog cache is also 1 hour (aligned with the daily rebuild). CORS: a `dots.net.tr` response-header rule adds `Access-Control-Allow-Origin: *` to the CDN host (the site demo reads from the browser). The skill (`editio_search.py`) searches client-side; Worker/D1 are not in the read path and there is no API fallback (a rejected public Worker request is still billed). Refresh: automatic in the daily workflow (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), or manually with the same commands
-- Client: `SKILL.md` + `scripts/editio_search.py` (CDN packs, local search); the `editio` CLI is only for installation (`setup`/`config`) and makes no data queries
-- Quality: 21-query eval → **top-1 100%, top-5 100%**
 
 ```
 GitHub docs repos
@@ -37,6 +41,8 @@ CDN (R2 + edge cache + WAF allowlist)  catalog.json · stats.json · packs/<hash
       ▼
 SKILL.md + editio_search.py  ──►  agent  (local search)     editio_web demo (browser search)
 ```
+
+</details>
 
 ## Quick start
 
@@ -126,6 +132,9 @@ re-ingest needed):
 - RST roles (`:class:`X``, `:meth:`X``) → inline code
 - MDX wrapper tags (`<DeepDive>`, `</Note>`) → dropped
 - When long sections are cut, an open fence is closed
+
+<details>
+<summary><strong>Ingestion & daily refresh — operations details</strong></summary>
 
 ## Ingestion
 
@@ -237,6 +246,11 @@ via append, and Stripe Node content was verified by chunk-key checks. If the
 Stripe Node version stayed `pending`, `scripts/d1-maintenance.sql` promotes it
 to `ready`; for new versions use the normal `--all` ingest.
 
+</details>
+
+<details>
+<summary><strong>Quality measurement & live verification — details</strong></summary>
+
 ## Quality measurement
 
 > Prerequisite: for `eval`/`probe`/`check-format`, `cd worker && npx wrangler dev` must be running (the scripts default to `http://localhost:8787`; there is no public API). `test-cdn-search.py` downloads from the live CDN, `sql-check.mjs` is local.
@@ -288,6 +302,8 @@ The old `editio-verify` copy (DOTSSOFTWARE account) was retired; maintaining
 it and a second D1 quota was unnecessary. The cron runs maintenance on the
 production D1 at 00:07 UTC.
 
+</details>
+
 ## Version policy
 
 1. `exact` → 2. `minor` (`5.9.x`) → 3. `major` (`5.x`) → 4. `latest`.
@@ -319,6 +335,9 @@ production D1 at 00:07 UTC.
 
 Every response returns `license` + `source_url`. Sources with unclear
 licensing are not indexed.
+
+<details>
+<summary><strong>Deploy & directory layout — operations details</strong></summary>
 
 ## Deploy
 
@@ -376,6 +395,8 @@ scripts/verify-new-libraries.mjs  live verification of the 54 new sources
 scripts/d1-maintenance.sql        post-quota D1 maintenance (the cron runs the same)
 ```
 
+</details>
+
 ## Known limits
 
 - **One version** per library is indexed (the upstream default branch). Asking
@@ -414,15 +435,7 @@ scripts/d1-maintenance.sql        post-quota D1 maintenance (the cron runs the s
   (`worker/src/index.ts` `runSearch` ↔ `editio_search.py` `run_search`) and
   run both tests.
 
+
 ## Disclaimer
 
-This documentation and the indexed content are provided "as is", without
-warranty of any kind, express or implied, including accuracy,
-completeness, or fitness for a particular purpose. Indexed upstream
-documentation may change or contain errors; no guarantee is made that
-the content here is error-free. The maintainers accept no responsibility
-or liability for errors in this documentation or for any loss or damage
-arising from its use or reliance on it. The user is solely responsible
-for verifying all information against the official documentation and for
-how they apply it in their own environment and projects. Use is at the
-user's own risk.
+Provided "as is", without warranty. The maintainers are not liable for errors or damages arising from use. Verify against the official documentation — the user is solely responsible, use is at their own risk.
