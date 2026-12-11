@@ -227,17 +227,38 @@ async function main() {
   // Registry latest per library (npm/PyPI/crates/...), so clients can tell a
   // user's installed version is behind upstream even when the docs are a
   // snapshot. resolveVersion never throws; "latest" = unknown, omitted.
-  const upstreamMap = new Map();
-  const withSource = sources.filter((s) => s.versionSource && s.versionSource.type !== "static");
+  // Cache: reuse the live catalog's upstream values younger than
+  // EDITIO_UPSTREAM_CACHE_HOURS (default 24; 0 disables) — a daily publish
+  // otherwise re-resolves ~109 registries (~40s measured 2026-12-11).
+  // Cached entries keep their original checked_at so the TTL stays honest.
+  const upstreamMap = new Map(); // id -> { version, at }
+  const upstreamTtlMs = Math.max(0, Number(process.env.EDITIO_UPSTREAM_CACHE_HOURS ?? 24)) * 3600e3;
+  let cachedCount = 0;
+  if (upstreamTtlMs > 0) {
+    try {
+      const live = await fetch(`${CDN_BASE}/catalog.json`).then((r) => (r.ok ? r.json() : null));
+      for (const l of live?.libraries ?? []) {
+        const at = Date.parse(l.upstream_checked_at ?? "");
+        if (l.upstream_version && Number.isFinite(at) && Date.now() - at < upstreamTtlMs) {
+          upstreamMap.set(l.id, { version: l.upstream_version, at: l.upstream_checked_at });
+          cachedCount++;
+        }
+      }
+    } catch {
+      // Live catalog unreachable: resolve everything below.
+    }
+  }
+  const withSource = sources.filter((s) => s.versionSource && s.versionSource.type !== "static" && !upstreamMap.has(s.id));
+  const resolveT0 = Date.now();
   for (let i = 0; i < withSource.length; i += 8) {
     await Promise.all(
       withSource.slice(i, i + 8).map(async (s) => {
         const { version } = await resolveVersion(s.versionSource);
-        if (version && version !== "latest") upstreamMap.set(s.id, version);
+        if (version && version !== "latest") upstreamMap.set(s.id, { version, at: new Date().toISOString() });
       }),
     );
   }
-  const upstreamCheckedAt = new Date().toISOString();
+  console.log(`upstream resolve: ${withSource.length} fetched, ${cachedCount} cached, ${Date.now() - resolveT0}ms`);
 
   const catalogLibs = libraries.map((l) => {
     const vers = verMap.get(l.id) ?? [];
@@ -248,7 +269,7 @@ async function main() {
       versions: vers,
       aliases: aliasMap.get(l.id) ?? [],
       ...(pkgMap.get(l.id) ?? {}),
-      ...(upstreamMap.has(l.id) ? { upstream_version: upstreamMap.get(l.id), upstream_checked_at: upstreamCheckedAt } : {}),
+      ...(upstreamMap.has(l.id) ? { upstream_version: upstreamMap.get(l.id).version, upstream_checked_at: upstreamMap.get(l.id).at } : {}),
       // One pack per library (WAF allowlist is per-file, ~170 files max):
       // the filename hash covers the whole retained version set, so adding
       // or dropping a version yields a new immutable pack name.
