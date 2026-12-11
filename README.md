@@ -1,88 +1,64 @@
 # editio
 
 <p align="center">
-  <a href="#english"><img alt="English" src="https://img.shields.io/badge/EN-English-2ea44f?style=for-the-badge"></a>
-  <a href="#turkce"><img alt="Türkçe" src="https://img.shields.io/badge/TR-T%C3%BCrk%C3%A7e-d73a49?style=for-the-badge"></a>
+  <a href="README.md"><img alt="English" src="https://img.shields.io/badge/EN-English-2ea44f?style=for-the-badge"></a>
+  <a href="README.tr.md"><img alt="Türkçe" src="https://img.shields.io/badge/TR-T%C3%BCrk%C3%A7e-d73a49?style=for-the-badge"></a>
 </p>
 
-<a id="english"></a>
+Version-aware documentation service: the agent states the version it runs
+against, editio returns that version's sections with their source — never
+silently serving `latest`. The skill is the user-facing surface (the CLI is
+only an installer); the index and search run in the background (Cloudflare
+Worker + D1 FTS5, client-side search over CDN packs).
 
-## English
+The name is Latin *editio* (printing/edition): every response carries which
+edition it came from.
 
-Version-aware documentation for AI agents: the agent states the version it
-runs against, editio returns that version's indexed sections with their
-source — never silently serving `latest`. There is no public API; the skill
-script searches static CDN packs locally, the CLI only installs the skill.
-Full English quickstart: [README.en.md](README.en.md). Full operations docs
-are in [README.md](README.md) (Turkish section below).
-
-```bash
-npm pack && npm i -g ./editio-1.0.0.tgz   # repo is private, package not on npm yet
-editio setup                              # installs the skill for claude/opencode/cursor/agents
-
-python3 <skill-dir>/scripts/editio_search.py resolve "next.js"
-python3 <skill-dir>/scripts/editio_search.py docs "/vercel/next.js" "proxy middleware" --limit 5
-python3 <skill-dir>/scripts/editio_search.py versions "/vercel/next.js"
-```
-
-Rules: if `match` is not `exact` the agent must say which version was served;
-`quality: weak` means fall back to the official docs. Corpus is English —
-translate non-English intent into short English keywords. Details:
-[`cli/skills/editio/SKILL.md`](cli/skills/editio/SKILL.md).
-
-<a id="turkce"></a>
-
-## Türkçe
-
-Sürüm farkındalıklı doküman servisi: ajan çalıştırdığı sürümü söyler, editio o
-sürümün bölümlerini kaynağıyla döndürür — sessizce `latest` dönmez. Skill
-kullanıcıya (CLI yalnızca kurulum aracıdır), indeks ve arama arka planda
-(Cloudflare Worker + D1 FTS5, CDN paketleri üzerinden istemci araması).
-
-Adı Latince *editio* (basım/edisyon): her yanıt hangi edisyondan geldiğini taşır.
-
-- Public API yok: Worker'ın public adresi kapalı (yalnızca günlük cron). Veri statik CDN'den okunur, ingest D1'e Cloudflare REST API ile doğrudan yazar.
-- İletişim / destek: <supporteditio@dots.net.tr>
-- Kapsam: **118 kütüphane** kataloğu; Rust/Go, frontend (Tailwind, shadcn/ui, Radix, TanStack Router, Redux Toolkit, Motion, Three.js, R3F, Zod), AI/ML (LangChain, LangGraph, LlamaIndex, OpenAI/Anthropic/Google SDK, MCP, Ollama, vLLM, llama.cpp, Transformers, Diffusers, Docling, Unstructured, PyMuPDF), mobil/masaüstü (SwiftUI, SwiftData, Jetpack Compose, Expo, Tauri, Avalonia), backend/altyapı (tRPC, Auth.js, Clerk, Better Auth, Stripe, Cloudflare Workers, Hono, Docker Compose, Kubernetes, Supabase, SQLAlchemy, Alembic, Mongoose, Firebase) ve medya (LiveKit Agents, Deepgram, ElevenLabs, FFmpeg) dahil
-- İndeks: **118 kütüphane · ~130K section · ~129 MB** — tamamı `editio` hesabındaki D1'de. Canlı durum: <https://editiocdn.dots.net.tr/stats.json>. Günlük tazeleme: GitHub Actions `refresh-index` (bkz. "Günlük tazeleme").
-- Assembly: resmî **NASM** manual kaynağı (`netwide-assembler/nasm`, BSD-2-Clause)
-- Backend: D1 (SQLite **FTS5**, harici içerik tablosu) + günlük bakım cron'lu Worker (public URL yok, `workers_dev = false`, `preview_urls = false`) — AI Search yok, sıfır vektör maliyeti
-- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (`dots.net.tr` zone'unun hesabı). Statik `catalog.json`/`stats.json` + kütüphane başına immutable paketler (`packs/<10hex>.gz`, 118 paket ~39 MB). Cache Rules: katalog 1 saat, paketler 1 yıl. Upload katalogu `max-age=3600` ile yazar, ama `dots.net.tr` zone'unun Browser Cache TTL ayarı (8 saat) tarayıcıya giden başlığı `max-age=28800`'e yükseltir; skill kendi 1 saatlik TTL'ini kullandığı için etkilenmez, tarayıcı demosu kataloğu 8 saate kadar eski görebilir. WAF allowlist (`scripts/cdn-guard.mjs`, `upload-cdn.sh` her publish'te katalogdan önce günceller): CDN host'unda yalnızca query'siz `GET` + `/catalog.json`, `/stats.json` ve yeni/canlı katalogdaki paket yolları geçer; HEAD, query string ve bilinmeyen path 403 — cache'i atlayıp R2 Class B faturası üretemezler. Free planda regex yok ve kural ifadesi 4096 karakterle sınırlı, bu yüzden paket adları kısa hash (~170 pakete kadar sığar, %85'te uyarı). `MIVO_CF_API_TOKEN` Zone WAF Edit yetkisi ister; istemci katalog cache'i de 1 saat (günlük yeniden build ile uyumlu). CORS: `dots.net.tr` response header kuralı CDN host'una `Access-Control-Allow-Origin: *` ekler (site demosu tarayıcıdan okur). Skill (`editio_search.py`) aramayı istemcide yapar; Worker/D1 okuma yolunda yoktur ve API fallback'i yoktur (public Worker isteği reddedilse bile ücretlidir). Yenileme: günlük workflow'da otomatik (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), manuel de aynı komutlarla
-- İstemci: `SKILL.md` + `scripts/editio_search.py` (CDN paketleri, lokal arama); `editio` CLI yalnızca kurulum (`setup`/`config`) içindir, veri sorgusu yapmaz
-- Kalite: 21 soruluk eval → **top-1 %100, top-5 %100**
+- Landing page: <https://editio.dots.net.tr>
+- No public API: the Worker's public address is closed (daily cron only). Data is read from the static CDN; ingest writes to D1 directly over the Cloudflare REST API.
+- Contact / support: <supporteditio@dots.net.tr>
+- Scope: **118-library** catalog; including Rust/Go, frontend (Tailwind, shadcn/ui, Radix, TanStack Router, Redux Toolkit, Motion, Three.js, R3F, Zod), AI/ML (LangChain, LangGraph, LlamaIndex, OpenAI/Anthropic/Google SDK, MCP, Ollama, vLLM, llama.cpp, Transformers, Diffusers, Docling, Unstructured, PyMuPDF), mobile/desktop (SwiftUI, SwiftData, Jetpack Compose, Expo, Tauri, Avalonia), backend/infrastructure (tRPC, Auth.js, Clerk, Better Auth, Stripe, Cloudflare Workers, Hono, Docker Compose, Kubernetes, Supabase, SQLAlchemy, Alembic, Mongoose, Firebase) and media (LiveKit Agents, Deepgram, ElevenLabs, FFmpeg)
+- Index: **118 libraries · ~130K sections · ~129 MB** — all in D1 in the `editio` account. Live status: <https://editiocdn.dots.net.tr/stats.json>. Daily refresh: GitHub Actions `refresh-index` (see "Daily refresh").
+- Assembly: official **NASM** manual source (`netwide-assembler/nasm`, BSD-2-Clause)
+- Backend: D1 (SQLite **FTS5**, external-content table) + Worker with a daily maintenance cron (no public URL, `workers_dev = false`, `preview_urls = false`) — no AI Search, zero vector cost
+- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (the `dots.net.tr` zone's account). Static `catalog.json`/`stats.json` + immutable per-library packs (`packs/<10hex>.gz`, 118 packs ~39 MB). Cache Rules: catalog 1 hour, packs 1 year. Upload writes the catalog with `max-age=3600`, but the `dots.net.tr` zone's Browser Cache TTL setting (8 hours) raises the browser-facing header to `max-age=28800`; the skill uses its own 1-hour TTL so it is unaffected, while the browser demo may see the catalog up to 8 hours stale. WAF allowlist (`scripts/cdn-guard.mjs`, updated by `upload-cdn.sh` before the catalog on every publish): on the CDN host only query-less `GET` plus `/catalog.json`, `/stats.json` and pack paths from the new/live catalog pass; HEAD, query strings and unknown paths get 403 — they cannot bypass the cache and generate R2 Class B charges. The Free plan has no regex and the rule expression is capped at 4096 characters, so pack names are short hashes (fits ~170 packs, warns at 85%). `MIVO_CF_API_TOKEN` needs Zone WAF Edit permission; the client catalog cache is also 1 hour (aligned with the daily rebuild). CORS: a `dots.net.tr` response-header rule adds `Access-Control-Allow-Origin: *` to the CDN host (the site demo reads from the browser). The skill (`editio_search.py`) searches client-side; Worker/D1 are not in the read path and there is no API fallback (a rejected public Worker request is still billed). Refresh: automatic in the daily workflow (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), or manually with the same commands
+- Client: `SKILL.md` + `scripts/editio_search.py` (CDN packs, local search); the `editio` CLI is only for installation (`setup`/`config`) and makes no data queries
+- Quality: 21-query eval → **top-1 100%, top-5 100%**
 
 ```
 GitHub docs repos
-      │  ingest/  (sparse git clone → heading sectioning → D1 REST batch, token'lı)
+      │  ingest/  (sparse git clone → heading sectioning → D1 REST batch, token'd)
       ▼
-D1  chunks + chunks_fts (bm25)   versions   libraries/aliases   (+ Worker cron: günlük bakım)
-      │  scripts/build-cdn.mjs + upload-cdn.sh (günlük, değişenler)
+D1  chunks + chunks_fts (bm25)   versions   libraries/aliases   (+ Worker cron: daily maintenance)
+      │  scripts/build-cdn.mjs + upload-cdn.sh (daily, changed only)
       ▼
 CDN (R2 + edge cache + WAF allowlist)  catalog.json · stats.json · packs/<hash>.gz
       │
       ▼
-SKILL.md + editio_search.py  ──►  agent  (lokal arama)     editio_web demo (tarayıcıda arama)
+SKILL.md + editio_search.py  ──►  agent  (local search)     editio_web demo (browser search)
 ```
 
-## Hızlı başlangıç
+## Quick start
 
-> Depo şu an **private** ve paket npm'de yayınlı değil; `npm i -g DOTS-Dev-Org/editio`
-> ancak depo public yapıldıktan sonra çalışır. Bugün için tarball kurulumu kullan:
+> The repository is currently **private** and the package is not published on
+> npm; `npm i -g DOTS-Dev-Org/editio` only works once the repository is
+> public. Use the tarball install today:
 
 ```bash
-npm pack && npm i -g ./editio-1.0.0.tgz   # A) tarball (bugün çalışır)
-# npm i -g github:DOTS-Dev-Org/editio  # B) depo public olunca
-# npm i -g editio                         # C) npm publish sonrası
-# npm link                               # geliştirme
+npm pack && npm i -g ./editio-1.0.0.tgz   # A) tarball (works today)
+# npm i -g github:DOTS-Dev-Org/editio    # B) once the repo is public
+# npm i -g editio                         # C) after npm publish
+# npm link                               # development
 
-editio setup                        # skill'i + scriptleri claude/opencode/cursor/agents'e kurar
+editio setup                        # installs the skill + scripts for claude/opencode/cursor/agents
 ```
 
-Paylaşım sırası: `npm publish` (veya repoyu public yap / tarball dağıt) → kullanıcı
-`npm i -g ...` → `editio setup`. Veri sorguları CLI'dan değil, kurulan skill'in
-scriptlerinden gider.
+Sharing order: `npm publish` (or make the repo public / distribute the
+tarball) → user runs `npm i -g ...` → `editio setup`. Data queries go through
+the installed skill's scripts, not the CLI.
 
-Kullanım (skill scriptleri; CLI veri sorgusu yapmaz — eski `library/docs/versions/search/stats` komutları kaldırıldı):
+Usage (skill scripts; the CLI makes no data queries — the old
+`library/docs/versions/search/stats` commands were removed):
 
 ```bash
 python3 ~/.claude/skills/editio/scripts/editio_search.py resolve "next.js"          # -> /vercel/next.js
@@ -90,16 +66,17 @@ python3 ~/.claude/skills/editio/scripts/editio_search.py docs "/vercel/next.js" 
 python3 ~/.claude/skills/editio/scripts/editio_search.py versions "/vercel/next.js"
 ```
 
-`editio setup` sonrası ajan, kütüphane sorusunda önce `resolve`, sonra
-`docs` çağırır. Skill metni: [`cli/skills/editio/SKILL.md`](cli/skills/editio/SKILL.md).
+After `editio setup`, for a library question the agent calls `resolve` first,
+then `docs`. Skill text: [`cli/skills/editio/SKILL.md`](cli/skills/editio/SKILL.md).
 
-## Skill çıktısı
+## Skill output
 
-Public HTTP API yok (Worker'ın public adresi kapalı). Aynı JSON şekli
-`editio_search.py resolve|docs|versions` tarafından üretilir; Worker kodundaki
-`/v1/*` uçları yalnızca yerel `wrangler dev` ile dev scriptleri için çalışır.
+There is no public HTTP API (the Worker's public address is closed). The same
+JSON shape is produced by `editio_search.py resolve|docs|versions`; the
+Worker code's `/v1/*` endpoints only run locally via `wrangler dev` for dev
+scripts.
 
-`docs` yanıtı sürüm sözleşmesini her zaman taşır:
+The `docs` response always carries the version contract:
 
 ```json
 {
@@ -112,107 +89,110 @@ Public HTTP API yok (Worker'ın public adresi kapalı). Aynı JSON şekli
 }
 ```
 
-`match != exact` ise skill bunu kullanıcıya söylemek zorunda. Sessiz `latest`
-dönüşü yasak.
+If `match != exact`, the skill must tell the user. Silently returning
+`latest` is forbidden.
 
-`quality` aramanın kendine güvenidir: `weak` → indeks bu konuyu büyük ihtimalle
-kapsamıyor, ajan resmî dokümana düşmeli. Örnek: Go stdlib referansı indekste
-yok, `http.HandleFunc` sorgusu `weak` döner.
+`quality` is the search's confidence in itself: `weak` → the index probably
+does not cover this topic, the agent should fall back to the official docs.
+Example: the Go stdlib reference is not in the index, an `http.HandleFunc`
+query returns `weak`.
 
-`libraryId` toleranslı: `/python/cpython` yerine `python` da geçilebilir
-(yanıtta `resolved_from` görünür).
+`libraryId` is tolerant: `python` works instead of `/python/cpython`
+(`resolved_from` appears in the response).
 
-### Sıralama (rerank)
+### Ranking (rerank)
 
-FTS5 `bm25` adaylarını şu sinyallerle yeniden sıralar:
+FTS5 `bm25` candidates are re-ranked with these signals:
 
-- **Kimlik ağırlığı**: `create_task`, `useActionState`, `$state` gibi API
-  adları düz kelimelerden 3× ağır sayılır.
-- **Başlık eşleşmesi**: bölüm başlığı istenen ad ise (`` `useActionState(...)` ``,
-  `filter()`, `$state`) belirgin şekilde öne alınır; başlığı *tam* eşleşen bölüm
-  her zaman ilk sıraya yükseltilir.
-- **İmza/definition satırı** içeren bölümler (API referansı) öne alınır.
-- Derin alt başlıklar, "How X works" / "X vs Y" tipi anlatımlar ve
-  changelog/migration sayfaları geriye düşer.
-- Kısa ama doğru bölümler bm25'in uzunluk cezasına takılmasın diye başlık
-  eşleşmesi bm25 tabanından bağımsız uygulanır.
+- **Identifier weight**: API names like `create_task`, `useActionState`,
+  `$state` count 3× as much as plain words.
+- **Title match**: sections whose title is the requested name
+  (`` `useActionState(...)` ``, `filter()`, `$state`) are prominently
+  promoted; a section whose title matches *exactly* always rises to first.
+- Sections containing a **signature/definition line** (API reference) are
+  promoted.
+- Deep sub-headings, "How X works" / "X vs Y" narratives and
+  changelog/migration pages are demoted.
+- Title matching is applied independently of the bm25 base score so short
+  but correct sections are not hit by bm25's length penalty.
 
-### Sunum normalizasyonu
+### Presentation normalization
 
-Kaynak ne olursa olsun ajan aynı biçimi görür (serve zamanında, yeniden ingest
-gerekmez):
+Whatever the source, the agent sees the same format (at serve time, no
+re-ingest needed):
 
-- RST `.. code-block:: python` / `::` literal blokları → ``` fenced blok
-- RST `.. function:: name(sig)` → fenced imza, gövdesi dedent edilir
-- RST rolleri (`:class:`X``, `:meth:`X``) → satır içi kod
-- MDX sarmalayıcı etiketleri (`<DeepDive>`, `</Note>`) → atılır
-- Uzun bölümler kesilirken açık kalan fence kapatılır
+- RST `.. code-block:: python` / `::` literal blocks → ``` fenced block
+- RST `.. function:: name(sig)` → fenced signature, body dedented
+- RST roles (`:class:`X``, `:meth:`X``) → inline code
+- MDX wrapper tags (`<DeepDive>`, `</Note>`) → dropped
+- When long sections are cut, an open fence is closed
 
 ## Ingestion
 
 ```bash
 export EDITIO_CF_API_TOKEN=... EDITIO_CF_ACCOUNT_ID=...   # .env.ingest — D1 Edit + Account Analytics Read
-# Her kütüphaneden önce bu ayki D1 yazımı analytics'ten okunur; 40M satırı
-# (dahil 50M'nin %80'i) geçerse ingest durur (EDITIO_D1_WRITE_BUDGET).
+# Before each library, this month's D1 writes are read from analytics; past
+# 40M rows (80% of 50M included) ingestion stops (EDITIO_D1_WRITE_BUDGET).
 node ingest/src/run.mjs --list
 node ingest/src/run.mjs --only typescript,react --max-files 40
 node ingest/src/run.mjs --all --max-files 250 --concurrency 4
 
-# Yeni kütüphaneleri D1 okuma kotasını yakmadan ekle (salt INSERT, DELETE/SELECT yok)
+# Add new libraries without burning the D1 read quota (INSERT-only, no DELETE/SELECT)
 node ingest/src/run.mjs --append --only tailwind,shadcn,swiftui --max-files 300
 
-# Hangi kataloğun geride olduğunu gör (registry sürümü / HEAD sha karşılaştırması)
+# See which catalogs lag behind (registry version / HEAD sha comparison)
 node ingest/src/check-stale.mjs [--only next.js,react]
 ```
 
-### Günlük tazeleme
+### Daily refresh
 
-GitHub Actions workflow'u `.github/workflows/ingest.yml` her gün 03:23 UTC'de
-(`refresh-index`) `check-stale.mjs` ile geride kalanları bulur ve yalnızca
-onları yeniden ingest eder. Kurulum: repoda `EDITIO_CF_API_TOKEN` (D1 Edit +
-Account Analytics Read) ve `EDITIO_CF_ACCOUNT_ID` secret'ları
-(`.env.ingest` ile aynı değerler); isteğe bağlı `INGEST_LIMIT` repo variable'ı
-günlük kütüphane sayısını sınırlar (varsayılan 25). `check-stale.mjs` stale
-kütüphaneleri en eski indeksli önce sıralar; limit aşılırsa kalanlar ertesi
-gün işlenir.
-Sürüm etiketi olmayan (HEAD/branch snapshot) kaynaklarda 7 günden yeni indeks,
-HEAD oynamış olsa bile stale sayılmaz; yeniden ingest kütüphane başına haftada
-en fazla bir kez olur.
+The GitHub Actions workflow `.github/workflows/ingest.yml` runs daily at
+03:23 UTC (`refresh-index`): it finds lagging libraries with
+`check-stale.mjs` and re-ingests only those. Setup: `EDITIO_CF_API_TOKEN`
+(D1 Edit + Account Analytics Read) and `EDITIO_CF_ACCOUNT_ID` repo secrets
+(same values as `.env.ingest`); the optional `INGEST_LIMIT` repo variable caps
+the number of libraries per day (default 25). `check-stale.mjs` orders stale
+libraries oldest-indexed first; past the limit, the rest are handled the next
+day.
+For sources without a version tag (HEAD/branch snapshots), an index younger
+than 7 days is never considered stale even if HEAD moved; a library is
+re-ingested at most once a week.
 
-Ingest'in hemen ardından workflow CDN'i de tazeler: `build-cdn.mjs
---seed-from-cdn` canlı paketleri indirip yalnızca sürümü değişen
-kütüphaneleri D1'den yeniden export eder, `upload-cdn.sh` paketleri +
-kataloğu (son) R2'ye yükler. Publish adımları yalnızca o gün ingest bir şey
-değiştirdiyse çalışır; değişim olmayan günlerde tüm paketleri yeniden yüklemek
-israftır. Önceki günkü başarısız publish, Pazartesi 04:23 UTC'deki haftalık
-self-heal koşusunda (veya manuel `workflow_dispatch` ile) kendini iyileştirir. Gerekli ek secret'lar (yerel multi-account bootstrap'taki
-değerlerle aynı isimler): `EDITIO_CF_API_TOKEN` / `EDITIO_CF_ACCOUNT_ID`
-(editio hesabı, D1 okuma) ve `MIVO_CF_API_TOKEN` / `MIVO_CF_ACCOUNT_ID`
-(CDN hesabı, R2 yazma + Zone WAF Edit). Secret'lar yoksa CDN adımları `::warning::` ile
-atlanır, ingest yine başarılı sayılır — CDN'in güncelliğini workflow
-logundan takip et.
+Right after ingest, the workflow also refreshes the CDN: `build-cdn.mjs
+--seed-from-cdn` downloads the live packs and re-exports only
+version-changed libraries from D1, `upload-cdn.sh` uploads the packs + catalog
+(catalog last) to R2. Publish steps only run when that day's ingest changed
+something; re-uploading every pack on no-change days is wasteful. A failed
+publish from the previous day self-heals in the weekly Monday 04:23 UTC
+self-heal run (or via manual `workflow_dispatch`). Additional required secrets
+(same names as in the local multi-account bootstrap):
+`EDITIO_CF_API_TOKEN` / `EDITIO_CF_ACCOUNT_ID` (editio account, D1 read) and
+`MIVO_CF_API_TOKEN` / `MIVO_CF_ACCOUNT_ID` (CDN account, R2 write + Zone WAF
+Edit). Without the secrets the CDN steps are skipped with a `::warning::` and
+ingest still counts as successful — track CDN freshness in the workflow log.
 
-Etiketleme kuralı: sürüm tag'i doküman reposunun kendisinde varsa içerik o
-tag'den çekilir ve registry sürümüyle etiketlenir; yoksa içerik doküman
-`HEAD`'inden alınır ve `snapshot-<commit>` olarak etiketlenir; DocC
-`snapshot-<tarih>`. Her `/v1/docs` yanıtı `indexed_at` + `source_commit`
-taşır; 14 günden eski snapshot'ı skill/ajan kullanıcıya bildirir (bkz. `cli/skills/editio/SKILL.md`).
+Tagging rule: if the docs repo itself carries the version tag, content is
+pulled from that tag and labelled with the registry version; otherwise content
+comes from the docs `HEAD` and is labelled `snapshot-<commit>`; DocC uses
+`snapshot-<date>`. Every `/v1/docs` response carries `indexed_at` +
+`source_commit`; the skill/agent reports snapshots older than 14 days to the
+user (see `cli/skills/editio/SKILL.md`).
 
-Yeniden publish kuralı: sıfır chunk üreten bir ref publish edilmez; önceki
-indeks korunur ve run fail olur.
+Re-publish rule: a ref producing zero chunks is never published; the previous
+index is kept and the run fails.
 
-- `docs-sources.json` → 121 kayıt: `repo`, `docsPath`, `include` glob, lisans, `versionSource`. 118'i CDN kataloğunda indeksli; `/cloudflare/d1`, `/cloudflare/kv`, `/cloudflare/r2` henüz ingest/publish bekliyor ve `resolve`'da görünmez.
+- `docs-sources.json` → 121 records: `repo`, `docsPath`, `include` globs, license, `versionSource`. 118 of them are indexed in the CDN catalog; `/cloudflare/d1`, `/cloudflare/kv`, `/cloudflare/r2` are still awaiting ingest/publish and do not appear in `resolve`.
 - `versionSource`: npm, pypi, crates, nuget, maven, packagist, rubygems, github-tags, static.
 - Parse: Markdown/MDX, reStructuredText, AsciiDoc, DocBook (XML/SGML), Texinfo, POD, RDoc, NASM (`.src`), **HTML (TypeDoc/three.js)**, **Apple DocC JSON**.
-- Chunk = başlık bölümü; **kod bloğu asla bölünmez**; `heading_path` breadcrumb olarak indekste.
-- Aynı sayfada yinelenen başlıklar (`Example`, `Usage`) `#example-2` gibi benzersiz anchor alır; böylece `ON CONFLICT DO NOTHING` bölüm kaybetmez.
-- Yeniden ingest idempotent: `(library, version)` chunk'ları silinip yeniden yazılır.
-- `--append`: yeni kütüphane için `INSERT OR IGNORE` + hazır `versions` satırı kullanır; `DELETE`/`SELECT COUNT` yapmaz. Aynı komut tekrar çalıştırılabilir (chunk key'leri `INSERT OR IGNORE`).
-- Apple SwiftUI/SwiftData bir git repo'su değil: `docc` kaynağı `developer.apple.com/tutorials/data` altındaki resmî DocC JSON'unu crawl eder.
+- Chunk = heading section; **a code block is never split**; `heading_path` is stored in the index as a breadcrumb.
+- Repeated headings on one page (`Example`, `Usage`) get unique anchors like `#example-2`, so `ON CONFLICT DO NOTHING` loses no sections.
+- Re-ingest is idempotent: `(library, version)` chunks are deleted and rewritten.
+- `--append`: for a new library it uses `INSERT OR IGNORE` + a pre-made `versions` row; it does no `DELETE`/`SELECT COUNT`. The same command can be re-run (chunk keys use `INSERT OR IGNORE`).
+- Apple SwiftUI/SwiftData is not a git repo: the `docc` source crawls the official DocC JSON under `developer.apple.com/tutorials/data`.
 
-### Rust ve Go ekosistemi
+### Rust and Go ecosystem
 
-| Dil | Kütüphane | Resmî kaynak | Sürüm kaynağı |
+| Language | Library | Official source | Version source |
 |---|---|---|---|
 | Rust | Tokio | `tokio-rs/website` → `content/tokio` | crates.io `tokio` |
 | Rust | Axum | `tokio-rs/axum` → `axum/src/docs` | crates.io `axum` |
@@ -225,47 +205,49 @@ indeks korunur ve run fail olur.
 | Go | GORM | `go-gorm/gorm.io` → `pages/{docs,gen,cli}` | GitHub tags `go-gorm/gorm` |
 | Go | Cobra | `spf13/cobra` → `site/content` | GitHub tags `spf13/cobra` |
 
-İngilizce içerik alınır; Echo/Gin/GORM'un çeviri ağaçları include glob'larıyla dışarıda kalır.
-Rust tarafında resmî API referansı rustdoc olduğu için Tokio/Serde/SQLx/Actix Web
-kayıtları rehber + README düzeyindedir; imza araması docs.rs'e düşer.
+English content is ingested; the Echo/Gin/GORM translation trees stay out via
+the include globs.
+On the Rust side, since the official API reference is rustdoc, the
+Tokio/Serde/SQLx/Actix Web records are guide + README level; signature
+searches fall back to docs.rs.
 
-### Frontend, AI/ML, mobil, masaüstü ve medya (yeni)
+### Frontend, AI/ML, mobile, desktop and media (new)
 
-| Alan | Kütüphaneler | Resmî kaynak / not |
+| Area | Libraries | Official source / note |
 |---|---|---|
 | UI / CSS | Tailwind CSS, shadcn/ui, Radix UI | tailwindcss.com `src/docs`; shadcn `apps/v4/content/docs`; radix `data/primitives/docs` |
-| React state & veri | TanStack Router, Redux Toolkit (Zustand ve TanStack Query zaten vardı) | TanStack router docs; RTK docs |
-| Animasyon / 3D | Motion (Framer Motion), Three.js, React Three Fiber | Motion monorepo README'leri; three.js `docs/pages/*.html.md`; R3F docs |
-| Şema / API | Zod, Pydantic v2, tRPC | Zod `packages/docs/content`; Pydantic `docs`; tRPC `www/v11/docs` |
+| React state & data | TanStack Router, Redux Toolkit (Zustand and TanStack Query already existed) | TanStack router docs; RTK docs |
+| Animation / 3D | Motion (Framer Motion), Three.js, React Three Fiber | Motion monorepo READMEs; three.js `docs/pages/*.html.md`; R3F docs |
+| Schema / API | Zod, Pydantic v2, tRPC | Zod `packages/docs/content`; Pydantic `docs`; tRPC `www/v11/docs` |
 | Auth | Auth.js (NextAuth v5), Clerk, Better Auth | Auth.js `docs/pages`; Clerk docs mirror; Better Auth docs |
-| Mobil / masaüstü | SwiftUI, SwiftData, Jetpack Compose, Expo, Tauri v2, Avalonia UI | Apple DocC JSON; Google compose-samples README'leri; Expo `docs/pages`; Tauri v2 docs; Avalonia docs |
-| Ödeme | Stripe Node.js SDK, Stripe React SDK | stripe-node README; react-stripe-js README + docs |
-| Edge / altyapı | Cloudflare Workers (Wrangler), Hono, Docker Compose, Kubernetes | cloudflare-docs `content/docs/workers`; hono `docs`; docker/docs Compose; kubernetes/website |
-| Veri katmanı | Supabase, SQLAlchemy 2.0, Alembic, Mongoose, Firebase JS SDK | Supabase `apps/docs/content`; SQLAlchemy/Alembic reStructuredText; Mongoose docs; Firebase package README'leri |
-| AI SDK / orkestrasyon | Vercel AI SDK, LangChain, LangGraph, LlamaIndex, OpenAI, Anthropic, Google Gen AI, MCP | Vercel `content/docs`; LangChain unified docs; LlamaIndex framework docs; SDK README/reference; MCP docs + spec |
-| Yerel model / inference | Ollama, vLLM, llama.cpp, llama-cpp-python, Transformers, Diffusers | Ollama `docs`; vLLM `docs`; llama.cpp `docs`; HF `docs/source/en` |
-| Doküman işleme | Docling, Unstructured, PyMuPDF (fitz) | Docling `docs`; Unstructured Python client docs; PyMuPDF RST |
-| Ses / video | LiveKit Agents, Deepgram SDK, ElevenLabs SDK, FFmpeg | LiveKit README/examples/plugins; Deepgram reference; ElevenLabs reference; FFmpeg Texinfo |
+| Mobile / desktop | SwiftUI, SwiftData, Jetpack Compose, Expo, Tauri v2, Avalonia UI | Apple DocC JSON; Google compose-samples READMEs; Expo `docs/pages`; Tauri v2 docs; Avalonia docs |
+| Payments | Stripe Node.js SDK, Stripe React SDK | stripe-node README; react-stripe-js README + docs |
+| Edge / infrastructure | Cloudflare Workers (Wrangler), Hono, Docker Compose, Kubernetes | cloudflare-docs `content/docs/workers`; hono `docs`; docker/docs Compose; kubernetes/website |
+| Data layer | Supabase, SQLAlchemy 2.0, Alembic, Mongoose, Firebase JS SDK | Supabase `apps/docs/content`; SQLAlchemy/Alembic reStructuredText; Mongoose docs; Firebase package READMEs |
+| AI SDK / orchestration | Vercel AI SDK, LangChain, LangGraph, LlamaIndex, OpenAI, Anthropic, Google Gen AI, MCP | Vercel `content/docs`; LangChain unified docs; LlamaIndex framework docs; SDK README/reference; MCP docs + spec |
+| Local model / inference | Ollama, vLLM, llama.cpp, llama-cpp-python, Transformers, Diffusers | Ollama `docs`; vLLM `docs`; llama.cpp `docs`; HF `docs/source/en` |
+| Document processing | Docling, Unstructured, PyMuPDF (fitz) | Docling `docs`; Unstructured Python client docs; PyMuPDF RST |
+| Audio / video | LiveKit Agents, Deepgram SDK, ElevenLabs SDK, FFmpeg | LiveKit README/examples/plugins; Deepgram reference; ElevenLabs reference; FFmpeg Texinfo |
 
-Kataloğa **54 yeni kayıt** eklendi. Bunların 52'si sıfırdan `--append` ile
-yazıldı (48 git-repo kaynağı + SwiftUI/SwiftData DocC + Ollama JS/Python SDK). Tailwind ve Stripe Node
-satırları indekste zaten bulunduğu için yeniden yazılmadı; Tailwind'in eksik
-chunk'ları append ile tamamlandı, Stripe Node içeriği chunk-key doğrulamasıyla
-kontrol edildi. Stripe Node sürümü `pending` kaldıysa
-`scripts/d1-maintenance.sql` bunu `ready` yapar; yeni sürümler için normal
-`--all` ingest'i kullanılır.
+**54 new records** were added to the catalog. 52 of them were written from
+scratch with `--append` (48 git-repo sources + SwiftUI/SwiftData DocC +
+Ollama JS/Python SDK). The Tailwind and Stripe Node rows already existed in
+the index so they were not rewritten; Tailwind's missing chunks were completed
+via append, and Stripe Node content was verified by chunk-key checks. If the
+Stripe Node version stayed `pending`, `scripts/d1-maintenance.sql` promotes it
+to `ready`; for new versions use the normal `--all` ingest.
 
-## Kalite ölçümü
+## Quality measurement
 
-> Önkoşul: `eval`/`probe`/`check-format` için `cd worker && npx wrangler dev` çalışıyor olmalı (scriptler default `http://localhost:8787` kullanır; public API yok). `test-cdn-search.py` canlı CDN'den indirir, `sql-check.mjs` yereldir.
+> Prerequisite: for `eval`/`probe`/`check-format`, `cd worker && npx wrangler dev` must be running (the scripts default to `http://localhost:8787`; there is no public API). `test-cdn-search.py` downloads from the live CDN, `sql-check.mjs` is local.
 
 ```bash
-node ingest/src/eval.mjs       # 21 sorgu, top-K (gevşek: doğru sayfa üst sıralarda mı)
-node scripts/probe.mjs         # 15 sorgu, katı: API imza bölümü top-1'de mi
-python3 scripts/test-cdn-search.py  # aynı 15 sorgu lokal CDN aramasında: top-1 13/15, top-5 14/15 (Go korpus eksik, Django sıkı-başlık durumu API'de de aynı)
-node scripts/check-format.mjs  # 151 bölüm: fence dengesi, RST/MDX artığı
-node --no-warnings scripts/sql-check.mjs   # worker SQL'i yerel SQLite+FTS5'te doğrular
-OPENCODE_API_KEY=... node scripts/agent-test.mjs   # uçtan uca ajan testi
+node ingest/src/eval.mjs       # 21 queries, top-K (loose: is the right page in the top ranks)
+node scripts/probe.mjs         # 15 queries, strict: is the API signature section top-1
+python3 scripts/test-cdn-search.py  # the same 15 queries in local CDN search: top-1 13/15, top-5 14/15 (Go corpus missing, Django strict-title case identical in the API too)
+node scripts/check-format.mjs  # 151 sections: fence balance, RST/MDX residue
+node --no-warnings scripts/sql-check.mjs   # validates worker SQL on local SQLite+FTS5
+OPENCODE_API_KEY=... node scripts/agent-test.mjs   # end-to-end agent test
 ```
 
 ```
@@ -275,146 +257,159 @@ top-1: 21/21 (100%)
 top-5: 21/21 (100%)
 ```
 
-`probe.mjs` API şeklini ölçer (`useActionState(...)`, `defineProps()`,
-`$state` gibi başlıklar top-1'de mi). `agent-test.mjs` gerçek bir modeli
-(`deepseek-v4.1-flash`) sadece editio skill'i + `editio` CLI ile çalıştırır ve
-yanıtın güncel API'yi içerdiğini doğrular; ayrıca indekste olmayan kütüphane
-sorusunda uydurmadığını kontrol eder.
+`probe.mjs` measures the API shape (are headings like `useActionState(...)`,
+`defineProps()`, `$state` top-1). `agent-test.mjs` runs a real model
+(`deepseek-v4.1-flash`) with only the editio skill + `editio` CLI and verifies
+the answer contains the current API; it also checks that the model does not
+hallucinate for libraries missing from the index.
 
-Arama hattı: FTS5 `bm25` + **OR retrieval → coverage rerank** (kimlik ağırlığı,
-başlık eşleşmesi, imza bonusu), sayfa-yolu bonusu, changelog/upgrade cezası,
-camelCase prefix eşleşmesi (`"rest"*` → `@RestController`).
+Search pipeline: FTS5 `bm25` + **OR retrieval → coverage rerank** (identifier
+weight, title match, signature bonus), page-path bonus, changelog/upgrade
+penalty, camelCase prefix matching (`"rest"*` → `@RestController`).
 
-### Canlı doğrulama
+### Live verification
 
-Doğrulama, önce `cd worker && npx wrangler dev` (remote D1 binding) çalıştırılıyorsa `http://localhost:8787` üzerindeki yerel Worker'a karşı yapılır; public API yok, scriptler default bunu kullanır:
+Verification runs against the local Worker at `http://localhost:8787` while
+`cd worker && npx wrangler dev` (remote D1 binding) is running; there is no
+public API and the scripts default to that local server:
 
 ```bash
-npm run verify:new   # 54/54 ok — her yeni kütüphane için örnek sorgu + quality
+npm run verify:new   # 54/54 ok — sample query + quality per new library
 npm run eval         # 21/21 top-1, 21/21 top-5
-npm run probe        # eğitim amaçlı geniş tarama (bilinen zayıf sorgular dahil)
+npm run probe        # broad scan for training purposes (including known weak queries)
 ```
 
-`editio` hesabına taşıma sonrası doğrulama (2026-11-27): eski D1 ile yeni D1
-birebir aynı — `libraries` 109, `versions` 109, `aliases` 581, `chunks` 131.003,
-`chunks_fts` 131.003, toplam içerik 130.680.014 bayt, `SUM(chunk_count)`
-131.003; 109 kütüphanenin tamamı satır sayısı ve bayt bazında eşleşiyor.
+Verification after the move to the `editio` account (2026-11-27): old D1 and
+new D1 were identical — `libraries` 109, `versions` 109, `aliases` 581,
+`chunks` 131,003, `chunks_fts` 131,003, total content 130,680,014 bytes,
+`SUM(chunk_count)` 131,003; all 109 libraries matched by row count and bytes.
 
-Eski `editio-verify` kopyası (DOTSSOFTWARE hesabı) emekliye ayrıldı; bakımı ve
-ikinci D1 kotası gereksizdi. Cron 00:07 UTC'de production D1 üzerinde bakımı
-çalıştırır.
+The old `editio-verify` copy (DOTSSOFTWARE account) was retired; maintaining
+it and a second D1 quota was unnecessary. The cron runs maintenance on the
+production D1 at 00:07 UTC.
 
-## Sürüm politikası
+## Version policy
 
 1. `exact` → 2. `minor` (`5.9.x`) → 3. `major` (`5.x`) → 4. `latest`.
-2. Kütüphane başına tek indeksli sürüm tutulur. Sürüm etiketi yalnızca doküman
-   tag'i içerikle eşleşiyorsa registry sürümüdür; aksi hâlde içerik HEAD'den
-   gelir ve `snapshot-<commit>` etiketi taşır (bkz. "Günlük tazeleme").
-3. Yanıt `available_versions` döndürür; skill/ajan farkı kullanıcıya bildirir.
-   Her yanıt `indexed_at` + `source_commit` taşır; skill 14 günden eski snapshot'ta uyarır.
+2. One indexed version per library is kept. A version label is the registry
+   version only when the docs tag matches the content; otherwise content
+   comes from HEAD and carries a `snapshot-<commit>` label (see "Daily
+   refresh").
+3. Responses return `available_versions`; the skill/agent reports differences
+   to the user. Every response carries `indexed_at` + `source_commit`; the
+   skill warns on snapshots older than 14 days.
 
-## Kaynak lisansları
+## Source licenses
 
-`docs-sources.json` her kayıt için SPDX lisansı taşır. Öne çıkanlar:
+`docs-sources.json` carries an SPDX license per record. Highlights:
 
-| Lisans | Kaynaklar | Not |
+| License | Sources | Note |
 |---|---|---|
-| CC-BY-4.0 | TypeScript, React, Vue, Express, .NET, PowerShell, Kotlin | atıf zorunlu, ticari OK |
-| CC-BY-SA-2.5 | MDN (JavaScript, HTML/CSS) | share-alike: türev indeks aynı lisansla |
-| CC-BY-SA-4.0 | Serde | share-alike: serde.rs rehber metni |
-| MIT / Apache-2.0 / BSD | Next.js, Node, Angular, Svelte, Astro, Rust, Go, Tokio, Axum, Actix Web, SQLx, Gin, Fiber, Echo, GORM, Cobra, Swift, Groovy, NASM, shadcn/ui, Radix, TanStack, Redux, Motion, Three.js, R3F, Zod, Pydantic, tRPC, Auth.js, Clerk, Better Auth, Expo, Tauri, Avalonia, Stripe, Cloudflare, Hono, Docker, Kubernetes, Supabase, SQLAlchemy, Alembic, Mongoose, Firebase, AI SDK, LangChain, LangGraph, LlamaIndex, OpenAI, Anthropic, Google Gen AI, MCP, Ollama, vLLM, llama.cpp, Transformers, Diffusers, Docling, PyMuPDF, LiveKit, Deepgram, ElevenLabs | serbest |
-| Proprietary docs | Tailwind CSS docs sitesi, Apple SwiftUI/SwiftData DocC | metin kamuya açık ama açık lisanslı değil; atıf + kaynak URL korunur |
-| Standard C++ Foundation grant | C++ (Core Guidelines) | ISO dil referansı (LaTeX, lisans dosyası yok) mirror'lanmaz |
-| GFDL-1.3 | GCC (C) | lisans metni korunmalı |
-| GPL / LGPL | WordPress, Nix, R | kaynak kod lisansı; doküman metni ayrı |
-| PostgreSQL | SQL (PostgreSQL manueli) | |
+| CC-BY-4.0 | TypeScript, React, Vue, Express, .NET, PowerShell, Kotlin | attribution required, commercial OK |
+| CC-BY-SA-2.5 | MDN (JavaScript, HTML/CSS) | share-alike: derivative index under the same license |
+| CC-BY-SA-4.0 | Serde | share-alike: serde.rs guide text |
+| MIT / Apache-2.0 / BSD | Next.js, Node, Angular, Svelte, Astro, Rust, Go, Tokio, Axum, Actix Web, SQLx, Gin, Fiber, Echo, GORM, Cobra, Swift, Groovy, NASM, shadcn/ui, Radix, TanStack, Redux, Motion, Three.js, R3F, Zod, Pydantic, tRPC, Auth.js, Clerk, Better Auth, Expo, Tauri, Avalonia, Stripe, Cloudflare, Hono, Docker, Kubernetes, Supabase, SQLAlchemy, Alembic, Mongoose, Firebase, AI SDK, LangChain, LangGraph, LlamaIndex, OpenAI, Anthropic, Google Gen AI, MCP, Ollama, vLLM, llama.cpp, Transformers, Diffusers, Docling, PyMuPDF, LiveKit, Deepgram, ElevenLabs | free |
+| Proprietary docs | Tailwind CSS docs site, Apple SwiftUI/SwiftData DocC | text is public but not openly licensed; attribution + source URL preserved |
+| Standard C++ Foundation grant | C++ (Core Guidelines) | the ISO language reference (LaTeX, no license file) is not mirrored |
+| GFDL-1.3 | GCC (C) | license text must be preserved |
+| GPL / LGPL | WordPress, Nix, R | source-code license; docs text is separate |
+| PostgreSQL | SQL (PostgreSQL manual) | |
 | PHP-3.01 | PHP | DocBook XML |
 | Ruby / Artistic | Ruby, Perl | |
 
-Her yanıt `license` + `source_url` döndürür. Lisansı belirsiz kaynak indekse alınmaz.
+Every response returns `license` + `source_url`. Sources with unclear
+licensing are not indexed.
 
 ## Deploy
 
 ```bash
-export CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=...   # editio hesabı
-npx wrangler d1 execute DB -c worker/wrangler.toml --remote --file=./schema.sql   # ilk kurulum
-cd worker && npx wrangler deploy   # public URL yok; yalnızca cron tetikleyicisi
+export CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=...   # editio account
+npx wrangler d1 execute DB -c worker/wrangler.toml --remote --file=./schema.sql   # first setup
+cd worker && npx wrangler deploy   # no public URL; cron trigger only
 ```
 
-- Hesap: `EDITIO_CF_ACCOUNT_ID`.
-- D1: `editio` → `1f3a7fb8-7c3a-4d15-bc98-c18675f1133b` (komutlar `DB` binding'i + `database_id` ile çalışır)
-- Worker: `editio-api` — public adresi kapalı (`workers_dev = false`, `preview_urls = false`), yalnızca `7 0 * * *` cron'u. Dev scriptleri (`eval`, `probe`, `check-format`, `verify:new`) yerel `cd worker && npx wrangler dev` (remote D1 binding) üzerinde `http://localhost:8787` ile çalışır.
-- CDN yenileme (ingest sonrası):
+- Account: `EDITIO_CF_ACCOUNT_ID`.
+- D1: `editio` → `1f3a7fb8-7c3a-4d15-bc98-c18675f1133b` (commands run via the `DB` binding + `database_id`)
+- Worker: `editio-api` — public address closed (`workers_dev = false`, `preview_urls = false`), only the `7 0 * * *` cron. Dev scripts (`eval`, `probe`, `check-format`, `verify:new`) run against a local `cd worker && npx wrangler dev` (remote D1 binding) at `http://localhost:8787`.
+- CDN refresh (after ingest):
 
   ```bash
   export CLOUDFLARE_API_TOKEN=$EDITIO_CF_API_TOKEN CLOUDFLARE_ACCOUNT_ID=$EDITIO_CF_ACCOUNT_ID
-  node scripts/build-cdn.mjs && bash scripts/upload-cdn.sh   # upload scripti MIVO_CF_* env'ini eşler
+  node scripts/build-cdn.mjs && bash scripts/upload-cdn.sh   # the upload script maps the MIVO_CF_* env
   python3 scripts/test-cdn-search.py && python3 scripts/test-skill-fetch.py
   ```
-- Site: `editio_web` repo'su, Pages projesi `editio` (aynı hesap) →
-  <https://editio.dots.net.tr>. Özel alan adı CNAME'i `dots.net.tr` zone'unda.
-- D1 ücretsiz planı **günlük 5M satır okuma + 100K satır yazma** kotasına sahiptir.
-  Yeni kütüphane eklerken bu kotayı gözet.
-  Kota dolduğunda okuma uçları `D1_ERROR` döner; 00:00 UTC'de sıfırlanır.
-- Kota sıfırlandıktan sonra bir kez çalıştır:
+
+- Site: the `editio_web` repo, Pages project `editio` (same account) →
+  <https://editio.dots.net.tr>. The custom-domain CNAME lives in the
+  `dots.net.tr` zone.
+- The D1 free plan has a **daily 5M-row read + 100K-row write** quota. Keep it
+  in mind when adding libraries.
+  When the quota is exhausted, read endpoints return `D1_ERROR`; it resets at
+  00:00 UTC.
+- Run once after the quota resets:
   `npx wrangler d1 execute DB -c worker/wrangler.toml --remote --file=scripts/d1-maintenance.sql`
-  (probe temizliği + yarım kalan `pending` sürümleri `ready` yapar).
-  Tailwind/Stripe Node gibi önceden var olan kayıtlar için normal
+  (probe cleanup + promotes half-finished `pending` versions to `ready`).
+  For pre-existing records like Tailwind/Stripe Node, the normal
   `node ingest/src/run.mjs --only tailwind,stripe/stripe-node --max-files 300`
-  komutu içeriği tamamen tazeler.
-- Worker cron'u `7 0 * * *` UTC'de aynı bakımı otomatik çalıştırır
-  (`[triggers] crons`). Manuel tetikleme: `scripts/d1-maintenance.sql` (yukarıdaki komut).
-- Kota sıfırlandıktan sonra 54 yeni kaynağı canlı doğrula:
-  `npm run verify:new` (her kütüphane için örnek sorgu + `quality` + section sayısı).
-  Yerel denemek için: `npm run verify:new -- --api http://127.0.0.1:8788 --only swiftui,pydantic`.
+  command fully refreshes the content.
+- The Worker cron `7 0 * * *` UTC runs the same maintenance automatically
+  (`[triggers] crons`). Manual trigger: `scripts/d1-maintenance.sql` (command
+  above).
+- After the quota resets, verify the 54 new sources live:
+  `npm run verify:new` (sample query + `quality` + section count per library).
+  To try locally: `npm run verify:new -- --api http://127.0.0.1:8788 --only swiftui,pydantic`.
 
-## Dizinler
+## Directory layout
 
 ```
-schema.sql              D1 şeması + FTS5 + trigger'lar
-docs-sources.json       121 kaynak kataloğu (118'i CDN'de indeksli)
-.github/workflows/ingest.yml  günlük changed-only tazeleme (secret gerekli)
-worker/src/index.ts     API (routing, FTS, rerank, normalization, sürüm çözümleme, cache, append ingest, cron bakımı)
-ingest/src/             versions · source (sparse clone + ref çözümü) · docc · parse · push · run · check-stale · merge-catalog · eval
-cli/bin/editio.mjs       installer CLI (setup/config; veri sorgusu yok)
-cli/skills/editio/       agent skill şablonu
-scripts/probe.mjs       katı sıralama ölçümü
-scripts/check-format.mjs biçim/lint kontrolü
-scripts/agent-test.mjs  uçtan uca ajan testi
-scripts/verify-new-libraries.mjs  54 yeni kaynağın canlı doğrulaması
-scripts/d1-maintenance.sql        kota sonrası D1 bakımı (cron aynısını çalıştırır)
+schema.sql              D1 schema + FTS5 + triggers
+docs-sources.json       121-source catalog (118 indexed in the CDN)
+.github/workflows/ingest.yml  daily changed-only refresh (secrets required)
+worker/src/index.ts     API (routing, FTS, rerank, normalization, version resolution, cache, append ingest, cron maintenance)
+ingest/src/             versions · source (sparse clone + ref resolution) · docc · parse · push · run · check-stale · merge-catalog · eval
+cli/bin/editio.mjs       installer CLI (setup/config; no data queries)
+cli/skills/editio/       agent skill template
+scripts/probe.mjs       strict ranking measurement
+scripts/check-format.mjs format/lint check
+scripts/agent-test.mjs  end-to-end agent test
+scripts/verify-new-libraries.mjs  live verification of the 54 new sources
+scripts/d1-maintenance.sql        post-quota D1 maintenance (the cron runs the same)
 ```
 
-## Bilinen sınırlar
+## Known limits
 
-- Kütüphane başına **tek sürüm** indekslenir (upstream varsayılan dal). Eski
-  major sürüm için `--version 15` istersen `match=latest` döner ve skill bunu
-  söyler. Çoklu sürüm için ingest tarafında sürüm başına ayrı yazım gerekir.
-- **Go stdlib referansı yok**: `golang/website` sadece rehber/tutorial içerir,
-  `net/http` gibi paket referansları indekste değil. Böyle durumlarda
-  `quality=weak` döner ve ajan resmî dokümana yönlendirir.
-- **Rust API referansı sınırlı**: Tokio, Serde, SQLx ve Actix Web'in resmî API
-  referansı rustdoc'tur (docs.rs); indekste rehber/README bölümleri vardır.
-  Axum'un `axum/src/docs` markdown rehberleri ve Go framework'lerinin API
-  sayfaları indekse girer.
-- **Tailwind ve Apple dokümanları açık lisanslı değil**: Tailwind docs repo'su
-  "not open-source" diyor, Apple DocC metni Apple'a aittir. İndekste yalnızca
-  kaynak URL + kısa bölümler tutulur; lisans alanı bunu açıkça işaretler.
-- **Motion/Stripe/Firebase/Deepgram/ElevenLabs/Unstructured**: ürün dokümanlarının
-  tam kaynağı public değil; resmî repo README + generated reference + examples
-  indekslenir. Bu kayıtlarda kapsam ilgili sitedeki tam dokümandan dardır.
-- **Eval seti eski 21 sorguyu kapsıyor**: yeni 52 kaynak için `probe.mjs` /
-  `eval.mjs` sorguları henüz genişletilmedi; sıralama regresyonu için ilgili
-  kütüphanelerden örnek API soruları eklenmeli.
-- CDN kataloğu 118 kütüphane; tamamı indekste (2026-12-10 tazeleme turu). `docs-sources.json` 121 kayıt içerir; `/cloudflare/d1`, `/cloudflare/kv`, `/cloudflare/r2` henüz indeks/publish bekliyor.
-  Katalogda olmayan popüler kütüphaneler `docs-sources.json`'a eklenip
-  yeniden ingest edilmedikçe bulunmaz.
-- **Lokal arama Worker rerank'inin portu** (`editio_search.py`, alan
-  ağırlıklı BM25F benzeri skor + aynı başlık/imza/sayfa sinyalleri):
-  `test-cdn-search.py` ile ölçülür, taban top-1 13/15. Kalan iki miss
-  API ile paylaşılır (Go stdlib referansı korpusta yok; Django
-  "QuerySet filter"da ``QuerySet`` API bölümü `filter()` bölümünün
-  önünde — sıkı başlık beklentisi API'de de tutmuyor). Sıralama
-  sinyallerini değiştirirken iki implementasyonu da güncelle
-  (`worker/src/index.ts` `runSearch` ↔ `editio_search.py` `run_search`)
-  ve her iki testi de koş.
+- **One version** per library is indexed (the upstream default branch). Asking
+  `--version 15` for an old major returns `match=latest` and the skill says
+  so. Multi-version support needs per-version writes on the ingest side.
+- **No Go stdlib reference**: `golang/website` only contains guides/tutorials;
+  package references like `net/http` are not in the index. In such cases
+  `quality=weak` is returned and the agent directs to the official docs.
+- **Limited Rust API reference**: the official API reference for Tokio, Serde,
+  SQLx and Actix Web is rustdoc (docs.rs); the index holds guide/README
+  sections. Axum's `axum/src/docs` markdown guides and the Go frameworks' API
+  pages do enter the index.
+- **Tailwind and Apple docs are not openly licensed**: the Tailwind docs repo
+  says "not open-source", and Apple DocC text belongs to Apple. The index
+  keeps only source URL + short sections; the license field marks this
+  explicitly.
+- **Motion/Stripe/Firebase/Deepgram/ElevenLabs/Unstructured**: the full source
+  of the product docs is not public; the official repo README + generated
+  reference + examples are indexed. Coverage for these records is narrower
+  than the full docs on the respective sites.
+- **The eval set covers the old 21 queries**: queries for the 52 new sources
+  have not yet been added to `probe.mjs` / `eval.mjs`; sample API questions
+  from those libraries should be added for ranking regression coverage.
+- The CDN catalog has 118 libraries; all are indexed (2026-12-10 refresh
+  round). `docs-sources.json` holds 121 records; `/cloudflare/d1`,
+  `/cloudflare/kv`, `/cloudflare/r2` are still awaiting index/publish.
+  Popular libraries outside the catalog are not found until they are added to
+  `docs-sources.json` and re-ingested.
+- **Local search is a port of the Worker rerank** (`editio_search.py`,
+  field-weighted BM25F-like score + the same title/signature/page signals):
+  measured by `test-cdn-search.py`, baseline top-1 13/15. The remaining two
+  misses are shared with the API (the Go stdlib reference is absent from the
+  corpus; in Django "QuerySet filter" the `QuerySet` API section precedes the
+  `filter()` section — the strict title expectation fails in the API too).
+  When changing ranking signals, update both implementations
+  (`worker/src/index.ts` `runSearch` ↔ `editio_search.py` `run_search`) and
+  run both tests.
