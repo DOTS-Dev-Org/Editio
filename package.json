@@ -7,7 +7,7 @@
   "files": ["cli/bin", "cli/skills", "!cli/skills/**/__pycache__/**"],
   "engines": { "node": ">=18" },
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/DOTS-Dev-Org/Editio.git" },
+  "repository": { "type": "git", "url": "git+https://github.com/DOTS-Dev-Org/Editio.git" },
   "homepage": "https://editio.dots.net.tr",
   "scripts": {
     "ingest": "node ingest/src/run.mjs",
