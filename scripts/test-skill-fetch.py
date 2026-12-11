@@ -163,6 +163,7 @@ def main():
         "library_id": "/vercel/next.js", "version": "15.0.0",
         "sections": [{"title": f"proxy {i}", "heading_path": "proxy", "page": "proxy.md",
                       "anchor": f"proxy-{i}", "lang": "ts", "kind": "code",
+                      "source_url": f"https://example.com/docs/{i}/proxy",
                       "content": "proxy handler " + "word " * 1500} for i in range(12)],
     }).encode())
     GoodHandler.PACK_BYTES = big_pack
@@ -173,13 +174,18 @@ def main():
     rc, out, err = run([py, str(SEARCH), "docs", "/vercel/next.js", "proxy", "--limit", "9999"],
                        {**env, "HOME": home5, "EDITIO_CDN": good_cdn})
     try:
-        secs = json.loads(out).get("sections", [])
+        _parsed = json.loads(out)
+        secs = _parsed.get("sections", [])
+        url_base = _parsed.get("url_base", "")
         total_content = sum(len(s.get("content", "")) for s in secs)
     except Exception:
-        secs, total_content = [], 10 ** 9
-    check("docs output capped: <=10 sections, content <=7000 chars (--limit 9999), lean keys",
+        secs, total_content, url_base = [], 10 ** 9, ""
+    check("docs output capped: <=10 sections, content <=7000 chars (--limit 9999), lean keys, lossless url",
           rc == 0 and 0 < len(secs) <= 10 and total_content <= 7050
-          and all(set(s) <= {"title", "anchor", "source_url", "content", "truncated"} for s in secs),
+          and all(set(s) <= {"title", "anchor", "url", "content", "truncated"} for s in secs)
+          and url_base == "https://example.com/docs/"
+          and all((url_base + s.get("url", "")).startswith("https://example.com/docs/")
+                  and (url_base + s.get("url", "")).endswith("/proxy") for s in secs),
           out[:200] + err)
     shutil.rmtree(home5, ignore_errors=True)
 

@@ -1198,25 +1198,41 @@ def cmd_docs(library_id, query, version, lang, limit, strict=False):
     budget = MAX_TOTAL_CHARS
     out = out if strict_fail else []
     qterms = [t for t, _w, _i in query_terms(query)]
+    # Lossless URL shortening: common prefix once (url_base), suffix per section.
+    url_base = ""
+    _nonempty = [u for u in (s.get("source_url") or "" for s in top) if u]
+    if _nonempty:
+        url_base = _nonempty[0]
+        for u in _nonempty[1:]:
+            i = 0
+            while i < len(url_base) and i < len(u) and url_base[i] == u[i]:
+                i += 1
+            url_base = url_base[:i]
+            if not url_base:
+                break
+        _cut = url_base.rfind("/")
+        url_base = url_base[:_cut + 1] if _cut >= 0 else ""
     for s in top:
         full = normalize_content(s.get("content"))
         cap = max(0, min(MAX_SECTION_CHARS, budget))
         content, cut = _fit_content(full, qterms, cap)
         budget -= len(content)
-        # Lean by design: title/anchor/source_url/content/truncated are what an
-        # agent cites or opens; coverage/score/lang/kind/path/heading_path and
-        # per-section version (dup of served_version) only cost tokens.
+        # Lean by design: title/anchor/url/content/truncated are what an agent
+        # cites or opens (url = suffix after top-level url_base); coverage/
+        # score/lang/kind/path/heading_path and per-section version (dup of
+        # served_version) only cost tokens.
         # ponytail: bump back if ranking debugging needs them here.
         out.append({
             "title": clean_title(s.get("title")),
             "anchor": s.get("anchor"),
-            "source_url": s.get("source_url"),
+            **({"url": (s.get("source_url") or "")[len(url_base):]} if s.get("source_url") else {}),
             "content": content,
             "truncated": cut,
         })
     print_json({
         "ok": not strict_fail,
         "library": {"id": lib["id"], "name": lib["name"], "homepage": lib.get("homepage"), "license": lib.get("license")},
+        **({"url_base": url_base} if url_base else {}),
         **({"resolved_from": resolved_from} if resolved_from else {}),
         **({"error": f"strict-version: requested {version or 'unknown'}, served {served} (match={match}); refusing to serve mismatched docs"} if strict_fail else {}),
         "requested_version": version or None,
@@ -1261,7 +1277,7 @@ def main(argv):
             fail("usage: editio_search.py versions <libraryId>")
         cmd_versions(rest[0])
     elif cmd == "docs":
-        flags = {"version": None, "lang": None, "limit": 3, "strict": False}
+        flags = {"version": None, "lang": None, "limit": 2, "strict": False}
         pos = []
         i = 0
         while i < len(rest):
@@ -1290,9 +1306,9 @@ def main(argv):
         if len(pos) < 2:
             fail("usage: editio_search.py docs <libraryId> <query> [--version X] [--lang Y] [--limit N] [--strict-version]")
         try:
-            limit = min(10, max(1, int(flags["limit"]) or 3))
+            limit = min(10, max(1, int(flags["limit"]) or 2))
         except Exception:
-            limit = 3
+            limit = 2
         cmd_docs(pos[0], " ".join(pos[1:]), flags["version"] or None, flags["lang"] or None, limit, strict=flags["strict"])
     else:
         print(f"unknown command: {cmd}", file=sys.stderr)
