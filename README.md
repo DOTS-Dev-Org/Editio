@@ -19,19 +19,19 @@ The name is Latin *editio* (printing/edition): every response carries which
 edition it came from.
 
 - Landing page: <https://editio.dots.net.tr>
-- No public API: the Worker's public address is closed (daily cron only). Data is read from the static CDN; ingest writes to D1 directly over the Cloudflare REST API.
+- Public API: <https://editio-api.editio.workers.dev> (`/v1/search`, `/v1/docs`, `/v1/versions`, `/v1/libraries`, `/v1/stats`); the skill reads static CDN packs instead (zero D1 reads) and 200 API responses are edge-cached for a day. Ingest writes to D1 directly over the Cloudflare REST API.
 - Contact / support: <supporteditio@dots.net.tr>
-- Scope: **118-library** catalog; including Rust/Go, frontend (Tailwind, shadcn/ui, Radix, TanStack Router, Redux Toolkit, Motion, Three.js, R3F, Zod), AI/ML (LangChain, LangGraph, LlamaIndex, OpenAI/Anthropic/Google SDK, MCP, Ollama, vLLM, llama.cpp, Transformers, Diffusers, Docling, Unstructured, PyMuPDF), mobile/desktop (SwiftUI, SwiftData, Jetpack Compose, Expo, Tauri, Avalonia), backend/infrastructure (tRPC, Auth.js, Clerk, Better Auth, Stripe, Cloudflare Workers, Hono, Docker Compose, Kubernetes, Supabase, SQLAlchemy, Alembic, Mongoose, Firebase) and media (LiveKit Agents, Deepgram, ElevenLabs, FFmpeg)
-- Index: **118 libraries · ~130K sections · ~129 MB** — all in D1 in the `editio` account. Live status: <https://editiocdn.dots.net.tr/stats.json>. Daily refresh: GitHub Actions `refresh-index` (see "Daily refresh").
+- Scope: **127-library** catalog; including Rust/Go, frontend (Tailwind, shadcn/ui, Radix, TanStack Router, Redux Toolkit, Motion, Three.js, R3F, Zod), AI/ML (LangChain, LangGraph, LlamaIndex, OpenAI/Anthropic/Google SDK, MCP, Ollama, vLLM, llama.cpp, Transformers, Diffusers, Docling, Unstructured, PyMuPDF), mobile/desktop (SwiftUI, SwiftData, Jetpack Compose, Expo, Tauri, Avalonia), backend/infrastructure (tRPC, Auth.js, Clerk, Better Auth, Stripe, Cloudflare Workers, Hono, Docker Compose, Kubernetes, Supabase, SQLAlchemy, Alembic, Mongoose, Firebase) and media (LiveKit Agents, Deepgram, ElevenLabs, FFmpeg)
+- Index: **127 libraries · 130 versions · ~174K sections · ~145 MB** — all in D1 in the `editio` account. Live status: <https://editiocdn.dots.net.tr/stats.json>. Daily refresh: GitHub Actions `refresh-index` (see "Daily refresh").
 - Client: `SKILL.md` + `scripts/editio_search.py` (CDN packs, local search); the `editio` CLI is only for installation (`setup`/`config`) and makes no data queries
-- Quality: 21-query eval → **top-1 100%, top-5 100%**
+- Quality: 21-query eval → **top-1 90% (19/21), top-5 100%**; probe (16 strict API cases) → **top-1 94% (15/16), top-5 100%** (2026-12-11 live runs)
 
 <details>
 <summary><strong>Architecture, backend & CDN details</strong></summary>
 
 - Assembly: official **NASM** manual source (`netwide-assembler/nasm`, BSD-2-Clause)
-- Backend: D1 (SQLite **FTS5**, external-content table) + Worker with a daily maintenance cron (no public URL, `workers_dev = false`, `preview_urls = false`) — no AI Search, zero vector cost
-- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (the `dots.net.tr` zone's account). Static `catalog.json`/`stats.json` + immutable per-library packs (`packs/<10hex>.gz`, 118 packs ~39 MB). Cache Rules: catalog 1 hour, packs 1 year. Upload writes the catalog with `max-age=3600`, but the `dots.net.tr` zone's Browser Cache TTL setting (8 hours) raises the browser-facing header to `max-age=28800`; the skill uses its own 1-hour TTL so it is unaffected, while the browser demo may see the catalog up to 8 hours stale. WAF allowlist (`scripts/cdn-guard.mjs`, updated by `upload-cdn.sh` before the catalog on every publish): on the CDN host only query-less `GET` plus `/catalog.json`, `/stats.json` and pack paths from the new/live catalog pass; HEAD, query strings and unknown paths get 403 — they cannot bypass the cache and generate R2 Class B charges. The Free plan has no regex and the rule expression is capped at 4096 characters, so pack names are short hashes (fits ~170 packs, warns at 85%). `MIVO_CF_API_TOKEN` needs Zone WAF Edit permission; the client catalog cache is also 1 hour (aligned with the daily rebuild). CORS: a `dots.net.tr` response-header rule adds `Access-Control-Allow-Origin: *` to the CDN host (the site demo reads from the browser). The skill (`editio_search.py`) searches client-side; Worker/D1 are not in the read path and there is no API fallback (a rejected public Worker request is still billed). Refresh: automatic in the daily workflow (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), or manually with the same commands
+- Backend: D1 (SQLite **FTS5**, external-content table) + Worker with a daily maintenance cron (public at `editio-api.editio.workers.dev`, `workers_dev = true`, `preview_urls = false`) — no AI Search, zero vector cost
+- CDN: `editiocdn.dots.net.tr` → R2 `editio-cdn` (the `dots.net.tr` zone's account). Static `catalog.json`/`stats.json` + immutable per-library packs (`packs/<10hex>.gz`, 127 packs ~46 MB; one pack per library — retained older versions ride inside the same pack as `versions[]`, so the WAF allowlist stays one file per library). Cache Rules: catalog 1 hour, packs 1 year. Upload writes the catalog with `max-age=3600`, but the `dots.net.tr` zone's Browser Cache TTL setting (8 hours) raises the browser-facing header to `max-age=28800`; the skill uses its own 1-hour TTL so it is unaffected, while the browser demo may see the catalog up to 8 hours stale. WAF allowlist (`scripts/cdn-guard.mjs`, updated by `upload-cdn.sh` before the catalog on every publish): on the CDN host only query-less `GET` plus `/catalog.json`, `/stats.json` and pack paths from the new/live catalog pass; HEAD, query strings and unknown paths get 403 — they cannot bypass the cache and generate R2 Class B charges. The Free plan has no regex and the rule expression is capped at 4096 characters, so pack names are short hashes (fits ~170 packs, warns at 85%). `MIVO_CF_API_TOKEN` needs Zone WAF Edit permission; the client catalog cache is also 1 hour (aligned with the daily rebuild). CORS: a `dots.net.tr` response-header rule adds `Access-Control-Allow-Origin: *` to the CDN host (the site demo reads from the browser). The skill (`editio_search.py`) searches client-side; Worker/D1 are not in the skill's read path — the skill has no API fallback by design (the public API serves HTTP/MCP clients; a rejected Worker request is still billed, 200s are edge-cached). Publish ends with a best-effort cache purge (`scripts/upload-cdn.sh`); without the Zone Cache Purge permission the new catalog becomes visible within the 1h edge TTL. Refresh: automatic in the daily workflow (`scripts/build-cdn.mjs --seed-from-cdn` + `scripts/upload-cdn.sh`), or manually with the same commands
 
 ```
 GitHub docs repos
@@ -50,22 +50,22 @@ SKILL.md + editio_search.py  ──►  agent  (local search)     editio_web dem
 
 ## Quick start
 
-> The repository is currently **private** and the package is not published on
-> npm; `npm i -g DOTS-Dev-Org/editio` only works once the repository is
-> public. Use the tarball install today:
+> The repository is **public**; the npm package is not published yet
+> (publishing needs a maintainer npm login), so install from GitHub or a
+> local tarball today:
 
 ```bash
-npm pack && npm i -g ./editio-1.0.0.tgz   # A) tarball (works today)
-# npm i -g github:DOTS-Dev-Org/editio    # B) once the repo is public
-# npm i -g editio                         # C) after npm publish
-# npm link                               # development
+npm i -g github:DOTS-Dev-Org/editio       # A) GitHub (works today)
+# npm pack && npm i -g ./editio-1.0.0.tgz  # B) tarball from a checkout
+# npm i -g editio                          # C) after `npm publish`
+# npm link                                 # development
 
 editio setup                        # installs the skill + scripts for claude/opencode/cursor/agents
 ```
 
-Sharing order: `npm publish` (or make the repo public / distribute the
-tarball) → user runs `npm i -g ...` → `editio setup`. Data queries go through
-the installed skill's scripts, not the CLI.
+Sharing order: maintainer runs `npm publish` once → user runs
+`npm i -g ...` → `editio setup`. Data queries go through the installed
+skill's scripts, not the CLI; HTTP clients can use the public API instead.
 
 Usage (skill scripts; the CLI makes no data queries — the old
 `library/docs/versions/search/stats` commands were removed):
@@ -81,10 +81,12 @@ then `docs`. Skill text: [`cli/skills/editio/SKILL.md`](cli/skills/editio/SKILL.
 
 ## Skill output
 
-There is no public HTTP API (the Worker's public address is closed). The same
-JSON shape is produced by `editio_search.py resolve|docs|versions`; the
-Worker code's `/v1/*` endpoints only run locally via `wrangler dev` for dev
-scripts.
+Two surfaces, same version contract: the public HTTP API at
+<https://editio-api.editio.workers.dev> (`/v1/*`, full section shape below)
+and the skill's `editio_search.py resolve|docs|versions`, which searches CDN
+packs locally and returns a leaner section shape (`title`/`anchor`/`url`/
+`content`/`truncated` plus a shared `url_base`). The skill deliberately has
+no API fallback: CDN down is a hard error with official-docs fallback.
 
 The `docs` response always carries the version contract:
 
@@ -194,7 +196,7 @@ user (see `cli/skills/editio/SKILL.md`).
 Re-publish rule: a ref producing zero chunks is never published; the previous
 index is kept and the run fails.
 
-- `docs-sources.json` → 121 records: `repo`, `docsPath`, `include` globs, license, `versionSource`. 118 of them are indexed in the CDN catalog; `/cloudflare/d1`, `/cloudflare/kv`, `/cloudflare/r2` are still awaiting ingest/publish and do not appear in `resolve`.
+- `docs-sources.json` → 127 records, all 127 indexed in the CDN catalog (incl. `/cloudflare/d1`, `/cloudflare/kv`, `/cloudflare/r2`): `repo`, `docsPath`, `include` globs, license, `versionSource`. Six records are web crawls instead of git trees (`/golang/std` from pkg.go.dev, `/docs.rs/*` rustdoc for tokio/axum/serde/actix-web/sqlx — see `ingest/src/crawl.mjs`).
 - `versionSource`: npm, pypi, crates, nuget, maven, packagist, rubygems, github-tags, static.
 - Parse: Markdown/MDX, reStructuredText, AsciiDoc, DocBook (XML/SGML), Texinfo, POD, RDoc, NASM (`.src`), **HTML (TypeDoc/three.js)**, **Apple DocC JSON**.
 - Chunk = heading section; **a code block is never split**; `heading_path` is stored in the index as a breadcrumb.
@@ -257,12 +259,12 @@ to `ready`; for new versions use the normal `--all` ingest.
 
 ## Quality measurement
 
-> Prerequisite: for `eval`/`probe`/`check-format`, `cd worker && npx wrangler dev` must be running (the scripts default to `http://localhost:8787`; there is no public API). `test-cdn-search.py` downloads from the live CDN, `sql-check.mjs` is local.
+> Prerequisite: for `eval`/`probe`/`check-format`/`verify:new`, pass `--api https://editio-api.editio.workers.dev` (public API) or run `cd worker && npx wrangler dev` locally (scripts default to `http://localhost:8787`). `test-cdn-search.py` downloads from the live CDN, `sql-check.mjs` is local.
 
 ```bash
 node ingest/src/eval.mjs       # 21 queries, top-K (loose: is the right page in the top ranks)
 node scripts/probe.mjs         # 15 queries, strict: is the API signature section top-1
-python3 scripts/test-cdn-search.py  # the same 15 queries in local CDN search: top-1 13/15, top-5 14/15 (Go corpus missing, Django strict-title case identical in the API too)
+python3 scripts/test-cdn-search.py  # the same 15 queries in local CDN search (incl. /golang/std HandleFunc + /docs.rs/tokio spawn cases)
 node scripts/check-format.mjs  # 151 sections: fence balance, RST/MDX residue
 node --no-warnings scripts/sql-check.mjs   # validates worker SQL on local SQLite+FTS5
 OPENCODE_API_KEY=... node scripts/agent-test.mjs   # end-to-end agent test
@@ -271,7 +273,7 @@ OPENCODE_API_KEY=... node scripts/agent-test.mjs   # end-to-end agent test
 ```
 PASS    /vercel/next.js            proxy middleware request headers   Modifying downstream request headers
 ...
-top-1: 21/21 (100%)
+top-1: 19/21 (90%)
 top-5: 21/21 (100%)
 ```
 
@@ -287,13 +289,14 @@ penalty, camelCase prefix matching (`"rest"*` → `@RestController`).
 
 ### Live verification
 
-Verification runs against the local Worker at `http://localhost:8787` while
-`cd worker && npx wrangler dev` (remote D1 binding) is running; there is no
-public API and the scripts default to that local server:
+Verification runs against the public API at
+<https://editio-api.editio.workers.dev> (`--api` flag) or against a local
+Worker at `http://localhost:8787` (`cd worker && npx wrangler dev`, remote D1
+binding; scripts default to the local server):
 
 ```bash
 npm run verify:new   # 54/54 ok — sample query + quality per new library
-npm run eval         # 21/21 top-1, 21/21 top-5
+npm run eval         # 19/21 top-1, 21/21 top-5 (2026-12-11)
 npm run probe        # broad scan for training purposes (including known weak queries)
 ```
 
@@ -311,10 +314,13 @@ production D1 at 00:07 UTC.
 ## Version policy
 
 1. `exact` → 2. `minor` (`5.9.x`) → 3. `major` (`5.x`) → 4. `latest`.
-2. One indexed version per library is kept. A version label is the registry
-   version only when the docs tag matches the content; otherwise content
-   comes from HEAD and carries a `snapshot-<commit>` label (see "Daily
-   refresh").
+2. Retention: the newest indexed version per major line is kept, at most 3
+   buckets per library (`snapshot-*` is one bucket and always keeps a slot);
+   older buckets are dropped by the ingest retention sweep. A version label
+   is the registry version only when the docs tag matches the content;
+   otherwise content comes from HEAD and carries a `snapshot-<commit>` label
+   (see "Daily refresh"). Backfill an exact older release with
+   `node ingest/src/run.mjs --only <lib> --version <ver>`.
 3. Responses return `available_versions`; the skill/agent reports differences
    to the user. Every response carries `indexed_at` + `source_commit`; the
    skill warns on snapshots older than 14 days.
@@ -348,12 +354,12 @@ licensing are not indexed.
 ```bash
 export CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=...   # editio account
 npx wrangler d1 execute DB -c worker/wrangler.toml --remote --file=./schema.sql   # first setup
-cd worker && npx wrangler deploy   # no public URL; cron trigger only
+cd worker && npx wrangler deploy   # public API on workers.dev + daily cron
 ```
 
 - Account: `EDITIO_CF_ACCOUNT_ID`.
 - D1: `editio` → `1f3a7fb8-7c3a-4d15-bc98-c18675f1133b` (commands run via the `DB` binding + `database_id`)
-- Worker: `editio-api` — public address closed (`workers_dev = false`, `preview_urls = false`), only the `7 0 * * *` cron. Dev scripts (`eval`, `probe`, `check-format`, `verify:new`) run against a local `cd worker && npx wrangler dev` (remote D1 binding) at `http://localhost:8787`.
+- Worker: `editio-api` — public API at <https://editio-api.editio.workers.dev> (`workers_dev = true`, `preview_urls = false`) plus the `7 0 * * *` cron. Dev scripts (`eval`, `probe`, `check-format`, `verify:new`) accept `--api <url>`; without it they target a local `cd worker && npx wrangler dev` (remote D1 binding) at `http://localhost:8787`.
 - CDN refresh (after ingest):
 
   ```bash
@@ -386,10 +392,10 @@ cd worker && npx wrangler deploy   # no public URL; cron trigger only
 
 ```
 schema.sql              D1 schema + FTS5 + triggers
-docs-sources.json       121-source catalog (118 indexed in the CDN)
+docs-sources.json       127-source catalog (all 127 indexed in the CDN; 6 are web crawls)
 .github/workflows/ingest.yml  daily changed-only refresh (secrets required)
 worker/src/index.ts     API (routing, FTS, rerank, normalization, version resolution, cache, append ingest, cron maintenance)
-ingest/src/             versions · source (sparse clone + ref resolution) · docc · parse · push · run · check-stale · merge-catalog · eval
+ingest/src/             versions · source (sparse clone + ref resolution) · docc · crawl (pkg.go.dev/docs.rs) · parse · push · run · check-stale · merge-catalog · eval
 cli/bin/editio.mjs       installer CLI (setup/config; no data queries)
 cli/skills/editio/       agent skill template
 scripts/probe.mjs       strict ranking measurement
@@ -403,16 +409,26 @@ scripts/d1-maintenance.sql        post-quota D1 maintenance (the cron runs the s
 
 ## Known limits
 
-- **One version** per library is indexed (the upstream default branch). Asking
-  `--version 15` for an old major returns `match=latest` and the skill says
-  so. Multi-version support needs per-version writes on the ingest side.
-- **No Go stdlib reference**: `golang/website` only contains guides/tutorials;
-  package references like `net/http` are not in the index. In such cases
-  `quality=weak` is returned and the agent directs to the official docs.
-- **Limited Rust API reference**: the official API reference for Tokio, Serde,
-  SQLx and Actix Web is rustdoc (docs.rs); the index holds guide/README
-  sections. Axum's `axum/src/docs` markdown guides and the Go frameworks' API
-  pages do enter the index.
+- **Multiple versions, bounded retention**: ingest keeps the newest version
+  per major line, at most 3 buckets (`KEEP_MAJOR_BUCKETS` in `push.mjs`;
+  `snapshot-*` counts as one bucket and always keeps a slot). Asking for a
+  retained version returns `match=exact` (e.g. Next.js 15.5.29 is indexed
+  next to 16.5.1); requesting a dropped/unindexed version falls back
+  minor→major→latest with `match` saying so — never silently. Backfill a
+  release with `node ingest/src/run.mjs --only <lib> --version <ver>` (exact
+  only when the docs repo carries the tag; HEAD/branch content is honestly
+  labelled `snapshot-<commit>`). The daily workflow refreshes only the
+  latest line; older majors are backfilled on demand, not re-crawled daily.
+- **Go stdlib reference**: `/golang/std` crawls pkg.go.dev package pages
+  (~185 non-internal packages; signatures + doc comments). pkg.go.dev/std
+  URLs are not version-pinned, so the label is `snapshot-<date>` (honest,
+  like DocC), refreshed weekly by `check-stale`. The narrative guide stays
+  at `/golang/website`.
+- **Rust API reference (bounded)**: `/docs.rs/{tokio,axum,serde,actix-web,sqlx}`
+  crawl rustdoc from docs.rs at the pinned crates.io version (BFS depth 2,
+  120–180 pages per crate, source-view excluded) next to the existing
+  guide entries. Other crates' rustdoc and deeper item trees are not
+  crawled; `quality=weak` still routes those to docs.rs/official docs.
 - **Tailwind and Apple docs are not openly licensed**: the Tailwind docs repo
   says "not open-source", and Apple DocC text belongs to Apple. The index
   keeps only source URL + short sections; the license field marks this
@@ -424,17 +440,18 @@ scripts/d1-maintenance.sql        post-quota D1 maintenance (the cron runs the s
 - **The eval set covers the old 21 queries**: queries for the 52 new sources
   have not yet been added to `probe.mjs` / `eval.mjs`; sample API questions
   from those libraries should be added for ranking regression coverage.
-- The CDN catalog has 118 libraries; all are indexed (2026-12-10 refresh
-  round). `docs-sources.json` holds 121 records; `/cloudflare/d1`,
-  `/cloudflare/kv`, `/cloudflare/r2` are still awaiting index/publish.
-  Popular libraries outside the catalog are not found until they are added to
-  `docs-sources.json` and re-ingested.
+- The CDN catalog has 127 libraries / 130 versions; all 127
+  `docs-sources.json` records are indexed (2026-12-11 round). Libraries
+  outside the catalog are not indexed: `resolve` then returns
+  `indexed: false` plus registry suggestions (npm/crates.io/PyPI homepage +
+  repository) for an official-docs fallback instead of a dead end. Adding a
+  library = new `docs-sources.json` record + ingest (git sparse clone or a
+  `crawl` source) + CDN rebuild.
 - **Local search is a port of the Worker rerank** (`editio_search.py`,
   field-weighted BM25F-like score + the same title/signature/page signals):
-  measured by `test-cdn-search.py`, baseline top-1 13/15. The remaining two
-  misses are shared with the API (the Go stdlib reference is absent from the
-  corpus; in Django "QuerySet filter" the `QuerySet` API section precedes the
-  `filter()` section — the strict title expectation fails in the API too).
+  measured by `test-cdn-search.py`. The known remaining strict-title miss
+  is shared with the API (in Django "QuerySet filter" the `QuerySet` API
+  section precedes the `filter()` section).
   When changing ranking signals, update both implementations
   (`worker/src/index.ts` `runSearch` ↔ `editio_search.py` `run_search`) and
   run both tests.

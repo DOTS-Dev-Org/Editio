@@ -12,8 +12,8 @@ const argOf = (n, d) => {
   const i = argv.indexOf(`--${n}`);
   return i === -1 ? d : argv[i + 1];
 };
-// Default API = local `cd worker && npx wrangler dev` (remote D1 binding): the
-// Worker has no public URL any more, so these dev checks run against a local dev server.
+// Default API = local `cd worker && npx wrangler dev` (remote D1 binding);
+// pass --api https://editio-api.editio.workers.dev for the public API.
 const API = argOf("api", process.env.EDITIO_API || "http://localhost:8787").replace(/\/+$/, "");
 
 const CASES = [
@@ -25,7 +25,8 @@ const CASES = [
   { lib: "/python/cpython", q: "asyncio create_task", want: /create_task|creating tasks/i },
   { lib: "/python/cpython", q: "pathlib Path read_text", want: /read_text|Reading and writing/i },
   { lib: "/microsoft/TypeScript-Website", q: "satisfies operator", want: /satisfies/i },
-  { lib: "/golang/website", q: "http.HandleFunc", want: /HandleFunc/i },
+  { lib: "/golang/std", q: "http.HandleFunc", want: /HandleFunc/i },
+  { lib: "/docs.rs/tokio", q: "Function spawn", want: /spawn/i },
   { lib: "/fastapi/fastapi", q: "Depends dependency injection", want: /Depends|Dependency/i },
   { lib: "/vuejs/docs", q: "defineProps", want: /defineProps/i },
   { lib: "/sveltejs/svelte", q: "$state rune", want: /\$state|\bstate\b/i },

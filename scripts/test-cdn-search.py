@@ -4,12 +4,11 @@
 Downloads catalog/packs from https://editiocdn.dots.net.tr into a temp HOME
 and checks the API-reference section ranks first. Usage:
   python3 scripts/test-cdn-search.py
-Exit 1 if results drop below the floor: local search is at 13/15 top-1
-and 14/15 top-5 (the misses are golang http.HandleFunc, whose reference
-is absent from the corpus, and django "QuerySet filter", where the strict
-title expectation fails on the API too — the live API probe is at 11/15).
-So local search must hold >=12/15 top-1 and >=13/15 top-5; one case of
-corpus drift of slack, but no return to the old 10/15.
+Exit 1 if results drop below the floor. The known remaining strict-title
+miss is django "QuerySet filter" (the QuerySet API section precedes the
+filter() section on the API too). Go stdlib (http.HandleFunc) and Rust
+tokio (Function spawn) are covered via the pkg.go.dev/docs.rs crawls.
+So local search must hold >=13/16 top-1 and >=14/16 top-5.
 """
 import importlib.util
 import os
@@ -35,7 +34,8 @@ CASES = [
     ("/python/cpython", "asyncio create_task", r"create_task|creating tasks"),
     ("/python/cpython", "pathlib Path read_text", r"read_text|Reading and writing"),
     ("/microsoft/TypeScript-Website", "satisfies operator", r"satisfies"),
-    ("/golang/website", "http.HandleFunc", r"HandleFunc"),
+    ("/golang/std", "http.HandleFunc", r"HandleFunc"),
+    ("/docs.rs/tokio", "Function spawn", r"spawn"),
     ("/fastapi/fastapi", "Depends dependency injection", r"Depends|Dependency"),
     ("/vuejs/docs", "defineProps", r"defineProps"),
     ("/sveltejs/svelte", "$state rune", r"\$state|\bstate\b"),
@@ -64,7 +64,7 @@ def main():
         print(f"{mark}  {lib_id:<32} {q:<38} {(titles[0] if titles else '(none)')[:60]}")
     ok = len(CASES)
     print(f"\ntop-1: {hit1}/{ok} ({round(hit1 / ok * 100)}%)   top-5: {hitn}/{ok}")
-    return 1 if hit1 < 12 or hitn < 13 else 0
+    return 1 if hit1 < 13 or hitn < 14 else 0
 
 
 if __name__ == "__main__":

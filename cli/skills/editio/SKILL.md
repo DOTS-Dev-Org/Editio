@@ -1,11 +1,11 @@
 ---
 name: editio
-description: Up-to-date, version-aware library/framework docs (API, config, migration, errors) from a 118-library local index — frontend, backend/infra, AI/ML, mobile/desktop, media. Use for any library-specific API question or code written against a dependency.
+description: Up-to-date, version-aware library/framework docs (API, config, migration, errors) from a 127-library local index — frontend, backend/infra, AI/ML, mobile/desktop, media, Go standard library (pkg.go.dev) and Rust API reference (docs.rs: tokio, axum, serde, actix-web, sqlx). Use for any library-specific API question or code written against a dependency.
 ---
 
 # editio
 
-Library specifics come from the indexed CDN packs only, never from memory. One snapshot per library: if `served_version` starts with `snapshot-`, say so (with `indexed_at`), never present it as a release.
+Library specifics come from the indexed CDN packs only, never from memory. A library may carry several indexed versions (newest per major, bounded retention); if `served_version` starts with `snapshot-`, say so (with `indexed_at`), never present it as a release. A public HTTP API exists for clients without this skill (`https://editio-api.editio.workers.dev/v1/...`), but this skill always uses the local script.
 
 Python: `python3` on macOS/Linux, `python` on Windows — probe once with `--version`, reuse the working one. `<skill-dir>` = this file's folder. Queries: short English keywords (API name + intent), strip `'` from query text; non-English queries return `quality: none`.
 
@@ -17,8 +17,8 @@ Python: `python3` on macOS/Linux, `python` on Windows — probe once with `--ver
 python3 <skill-dir>/scripts/editio_search.py docs "/vercel/next.js" "proxy middleware" --limit 2
 ```
 
-- `resolve "next.js"` only when docs returns `library_not_found` or the library is ambiguous (two plausible results → ask the user once). Reuse resolved ids for the rest of the session.
-- Pass `--version <ver>` when the user or project names one; otherwise it is auto-detected (lockfile → `node_modules` → manifest range, cwd..git-root) — check `requested_version`/`version_exact` in the output. `--strict-version` refuses unless the served pack matches exactly: use it when writing code against a pinned version, omit for general research. `--lang ts` filters code language only.
+- `resolve "next.js"` only when docs returns `library_not_found` or the library is ambiguous (two plausible results → ask the user once). Reuse resolved ids for the rest of the session. `indexed: false` means the library is outside the catalog: use the `suggestions[]` homepage/repository as the official-docs fallback — never guess an id or invent an API.
+- Pass `--version <ver>` when the user or project names one; otherwise it is auto-detected (lockfile → `node_modules` → manifest range, cwd..git-root) — check `requested_version`/`version_exact` in the output. Retained older majors resolve in-pack (exact → minor → major → latest); `available_versions` lists what is indexed. `--strict-version` refuses unless the served pack matches exactly: use it when writing code against a pinned version, omit for general research. `--lang ts` filters code language only.
 - `versions <id>` only when the docs output (`served_version`, `match`, `available_versions`, `upstream_latest`, `behind_upstream`) does not answer currency.
 
 Budget: at most 3 `docs` calls per library per question (reformulate once when `quality` is weak/none); multi-library questions: at most 2 libraries, then answer or ask. Code-enforced backstop: 30 docs calls/hour (`EDITIO_MAX_DOCS_PER_HOUR`); on budget error, answer with the evidence you have.

@@ -3702,5 +3702,394 @@
     "notes": "Official ollama-python README; the HTTP API itself is indexed under /ollama/ollama. Source links fall back to the GitHub blob URL.",
     "popularity": 60,
     "enabled": true
+  },
+  {
+    "id": "/golang/std",
+    "name": "Go standard library",
+    "aliases": [
+      "golang stdlib",
+      "go stdlib",
+      "standard library",
+      "go standard library",
+      "net/http",
+      "pkg.go.dev",
+      "go packages"
+    ],
+    "crawl": {
+      "type": "pkggo-std",
+      "maxPages": 220
+    },
+    "license": "BSD-3-Clause",
+    "versionSource": {
+      "type": "static"
+    },
+    "homepage": "https://pkg.go.dev/std",
+    "maxFiles": 300,
+    "notes": "Crawl of pkg.go.dev/std package pages (official Go API reference rendered HTML): package overviews, constants/variables, function signatures and type docs for ~180 non-internal std packages. pkg.go.dev/std is not version-pinned by URL, so content is labelled snapshot-<date> (honest label, same policy as DocC). The /golang/website entry remains the narrative guide.",
+    "popularity": 96,
+    "enabled": true
+  },
+  {
+    "id": "/docs.rs/tokio",
+    "name": "Tokio API (docs.rs)",
+    "aliases": [
+      "tokio api",
+      "tokio rustdoc",
+      "tokio docs.rs",
+      "tokio::spawn",
+      "tokio runtime api"
+    ],
+    "crawl": {
+      "type": "docsrs",
+      "crate": "tokio",
+      "maxPages": 180,
+      "maxDepth": 2
+    },
+    "license": "MIT",
+    "versionSource": {
+      "type": "crates",
+      "package": "tokio"
+    },
+    "homepage": "https://docs.rs/tokio/latest/tokio/",
+    "maxFiles": 300,
+    "notes": "Official rustdoc API reference crawled from docs.rs at the pinned crates.io version (labelled with that exact version). Complements /tokio-rs/tokio (narrative guide). BFS depth 2 from the crate root page, source-view pages excluded.",
+    "popularity": 76,
+    "enabled": true
+  },
+  {
+    "id": "/docs.rs/axum",
+    "name": "Axum API (docs.rs)",
+    "aliases": [
+      "axum api",
+      "axum rustdoc",
+      "axum docs.rs"
+    ],
+    "crawl": {
+      "type": "docsrs",
+      "crate": "axum",
+      "maxPages": 120,
+      "maxDepth": 2
+    },
+    "license": "MIT",
+    "versionSource": {
+      "type": "crates",
+      "package": "axum"
+    },
+    "homepage": "https://docs.rs/axum/latest/axum/",
+    "maxFiles": 300,
+    "notes": "Official rustdoc API reference crawled from docs.rs at the pinned crates.io version. Complements /tokio-rs/axum (markdown guides in-repo).",
+    "popularity": 67,
+    "enabled": true
+  },
+  {
+    "id": "/docs.rs/serde",
+    "name": "Serde API (docs.rs)",
+    "aliases": [
+      "serde api",
+      "serde rustdoc",
+      "serde docs.rs",
+      "serde::Serialize",
+      "serde::Deserialize"
+    ],
+    "crawl": {
+      "type": "docsrs",
+      "crate": "serde",
+      "maxPages": 120,
+      "maxDepth": 2
+    },
+    "license": "MIT OR Apache-2.0",
+    "versionSource": {
+      "type": "crates",
+      "package": "serde"
+    },
+    "homepage": "https://docs.rs/serde/latest/serde/",
+    "maxFiles": 300,
+    "notes": "Official rustdoc API reference crawled from docs.rs at the pinned crates.io version. Complements /serde-rs/serde (serde.rs guide, CC-BY-SA-4.0). Crate license MIT OR Apache-2.0 per crates.io.",
+    "popularity": 64,
+    "enabled": true
+  },
+  {
+    "id": "/docs.rs/actix-web",
+    "name": "Actix Web API (docs.rs)",
+    "aliases": [
+      "actix web api",
+      "actix rustdoc",
+      "actix-web docs.rs"
+    ],
+    "crawl": {
+      "type": "docsrs",
+      "crate": "actix-web",
+      "maxPages": 140,
+      "maxDepth": 2,
+      "target": "actix_web"
+    },
+    "license": "MIT OR Apache-2.0",
+    "versionSource": {
+      "type": "crates",
+      "package": "actix-web"
+    },
+    "homepage": "https://docs.rs/actix-web/latest/actix_web/",
+    "maxFiles": 300,
+    "notes": "Official rustdoc API reference crawled from docs.rs at the pinned crates.io version. Complements /actix/actix-web (narrative guide).",
+    "popularity": 65,
+    "enabled": true
+  },
+  {
+    "id": "/docs.rs/sqlx",
+    "name": "SQLx API (docs.rs)",
+    "aliases": [
+      "sqlx api",
+      "sqlx rustdoc",
+      "sqlx docs.rs"
+    ],
+    "crawl": {
+      "type": "docsrs",
+      "crate": "sqlx",
+      "maxPages": 140,
+      "maxDepth": 2
+    },
+    "license": "MIT OR Apache-2.0",
+    "versionSource": {
+      "type": "crates",
+      "package": "sqlx"
+    },
+    "homepage": "https://docs.rs/sqlx/latest/sqlx/",
+    "maxFiles": 300,
+    "notes": "Official rustdoc API reference crawled from docs.rs at the pinned crates.io version. Complements /launchbadge/sqlx (crate overview/README/FAQ).",
+    "popularity": 61,
+    "enabled": true
+  },
+  {
+    "id": "/nuxt/nuxt",
+    "name": "Nuxt",
+    "aliases": [
+      "nuxt",
+      "nuxtjs",
+      "nuxt 3",
+      "nuxt 4"
+    ],
+    "repo": "nuxt/nuxt",
+    "docsPath": "docs",
+    "include": [
+      "**/*.md"
+    ],
+    "exclude": [
+      "6.bridge/**",
+      "7.migration/**"
+    ],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "nuxt"
+    },
+    "homepage": "https://nuxt.com/docs/getting-started/introduction",
+    "maxFiles": 250,
+    "notes": "Official Nuxt docs content in nuxt/nuxt (docs/: getting-started, directory-structure, guide, api, community). Docs repo carries release tags (v<version>), so labels are exact when tag content matches. Bridge/migration sections excluded (legacy).",
+    "popularity": 72,
+    "enabled": true
+  },
+  {
+    "id": "/electron/electron",
+    "name": "Electron",
+    "aliases": [
+      "electron",
+      "electronjs",
+      "electron app"
+    ],
+    "repo": "electron/electron",
+    "docsPath": "docs",
+    "include": [
+      "api/**/*.md",
+      "tutorial/**/*.md",
+      "development/**/*.md",
+      "faq.md",
+      "glossary.md",
+      "breaking-changes.md"
+    ],
+    "exclude": [],
+    "license": "MIT",
+    "versionSource": {
+      "type": "npm",
+      "package": "electron"
+    },
+    "homepage": "https://www.electronjs.org/docs/latest",
+    "urlTemplate": "https://www.electronjs.org/docs/latest/{page}",
+    "maxFiles": 250,
+    "notes": "Official Electron docs in electron/electron (docs/api reference = one .md per module, tutorial, development). Docs ship in the tagged release repo, exact labels.",
+    "popularity": 74,
+    "enabled": true
+  },
+  {
+    "id": "/drizzle-team/drizzle-orm-docs",
+    "name": "Drizzle ORM",
+    "aliases": [
+      "drizzle",
+      "drizzle orm",
+      "drizzle-orm"
+    ],
+    "repo": "drizzle-team/drizzle-orm-docs",
+    "docsPath": "src/content/docs",
+    "include": [
+      "**/*.mdx",
+      "**/*.md"
+    ],
+    "exclude": [
+      "announcements/**"
+    ],
+    "license": "CC-BY-4.0",
+    "versionSource": {
+      "type": "npm",
+      "package": "drizzle-orm"
+    },
+    "homepage": "https://orm.drizzle.team/docs/overview",
+    "maxFiles": 250,
+    "notes": "Official Drizzle ORM documentation website source (formerly drizzle-docs, renamed drizzle-orm-docs). Docs repo has no release tags, so content is labelled snapshot-<commit> of docs HEAD.",
+    "popularity": 71,
+    "enabled": true
+  },
+  {
+    "id": "/prisma/web",
+    "name": "Prisma",
+    "aliases": [
+      "prisma",
+      "prisma orm",
+      "prisma client"
+    ],
+    "repo": "prisma/web",
+    "docsPath": "apps/docs/content/docs",
+    "include": [
+      "**/*.mdx",
+      "**/*.md"
+    ],
+    "exclude": [],
+    "license": "Proprietary (Prisma docs)",
+    "versionSource": {
+      "type": "npm",
+      "package": "prisma"
+    },
+    "homepage": "https://www.prisma.io/docs",
+    "maxFiles": 250,
+    "notes": "Official Prisma docs (Fumadocs content in prisma/web monorepo, formerly prisma/docs). Repo carries no LICENSE file; website text is public but not openly licensed, so license is marked Proprietary like Tailwind/Apple entries, attribution + source URL preserved. Docs HEAD labelled snapshot-<commit>.",
+    "popularity": 73,
+    "enabled": true
+  },
+  {
+    "id": "/pandas-dev/pandas",
+    "name": "Pandas",
+    "aliases": [
+      "pandas",
+      "pandas-dev",
+      "dataframe",
+      "pd"
+    ],
+    "repo": "pandas-dev/pandas",
+    "docsPath": "doc/source",
+    "include": [
+      "reference/**/*.rst",
+      "user_guide/**/*.rst",
+      "getting_started/**/*.md",
+      "getting_started.md"
+    ],
+    "exclude": [],
+    "license": "BSD-3-Clause",
+    "versionSource": {
+      "type": "pypi",
+      "package": "pandas"
+    },
+    "homepage": "https://pandas.pydata.org/docs/",
+    "maxFiles": 250,
+    "notes": "Official pandas docs: user guide + getting started + API reference stubs (reference/**/*.rst autosummary pages; function-level docstrings render on the site, stubs carry the structure). Whatsnew excluded by the common-exclude list. Tagged release repo, exact labels.",
+    "popularity": 82,
+    "enabled": true
+  },
+  {
+    "id": "/numpy/numpy",
+    "name": "NumPy",
+    "aliases": [
+      "numpy",
+      "np",
+      "numpy array"
+    ],
+    "repo": "numpy/numpy",
+    "docsPath": "doc/source",
+    "include": [
+      "reference/**/*.rst",
+      "user/**/*.rst",
+      "getting_started.rst",
+      "glossary.rst"
+    ],
+    "exclude": [],
+    "license": "BSD-3-Clause",
+    "versionSource": {
+      "type": "pypi",
+      "package": "numpy"
+    },
+    "homepage": "https://numpy.org/doc/stable/",
+    "maxFiles": 250,
+    "notes": "Official NumPy docs: user guide + reference (autosummary stubs) + glossary. Release notes excluded by common-exclude. Tagged release repo, exact labels.",
+    "popularity": 84,
+    "enabled": true
+  },
+  {
+    "id": "/celery/celery",
+    "name": "Celery",
+    "aliases": [
+      "celery",
+      "celeryd",
+      "async task queue"
+    ],
+    "repo": "celery/celery",
+    "docsPath": "docs",
+    "include": [
+      "**/*.rst"
+    ],
+    "exclude": [
+      "changelog.rst",
+      "history/**",
+      "contributing.rst"
+    ],
+    "license": "BSD-3-Clause",
+    "versionSource": {
+      "type": "pypi",
+      "package": "celery"
+    },
+    "homepage": "https://docs.celeryq.dev/en/stable/",
+    "urlTemplate": "https://docs.celeryq.dev/en/stable/{page}.html",
+    "maxFiles": 200,
+    "notes": "Official Celery Sphinx docs (getting-started, user guide, reference, django integration, faq). Changelog/history excluded. Tagged release repo, exact labels.",
+    "popularity": 70,
+    "enabled": true
+  },
+  {
+    "id": "/scikit-learn/scikit-learn",
+    "name": "Scikit-learn",
+    "aliases": [
+      "scikit-learn",
+      "sklearn",
+      "scikit learn"
+    ],
+    "repo": "scikit-learn/scikit-learn",
+    "docsPath": "doc",
+    "include": [
+      "modules/**/*.rst",
+      "*.rst",
+      "api/**/*.rst"
+    ],
+    "exclude": [
+      "_static/**",
+      "_templates/**",
+      "css/**"
+    ],
+    "license": "BSD-3-Clause",
+    "versionSource": {
+      "type": "pypi",
+      "package": "scikit-learn"
+    },
+    "homepage": "https://scikit-learn.org/stable/",
+    "urlTemplate": "https://scikit-learn.org/stable/{page}.html",
+    "maxFiles": 250,
+    "notes": "Official scikit-learn docs: user guide modules + top-level guides; API reference is generated (api_reference.py autosummary), so signature coverage is guide-level. Tagged release repo, exact labels.",
+    "popularity": 76,
+    "enabled": true
   }
 ]

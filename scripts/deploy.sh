@@ -3,7 +3,12 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-source "$HOME/.config/dots-infra/cloudflare-multi-account.zsh"
+# Multi-account bootstrap defines wr-editio; location varies per machine (same candidates as ~/.zshrc).
+for _cf_src in "$HOME/.config/dots-infra/cloudflare-multi-account.zsh" \
+               "$HOME/.cursor/skills/cloudflare/scripts/cloudflare-multi-account.zsh" \
+               '/Volumes/HIKVISION/Projects/SKILLS/Cloudflare/cloudflare-multi-account.zsh'; do
+  if [ -f "$_cf_src" ]; then source "$_cf_src"; break; fi
+done
 
 
 echo "== whoami =="
@@ -17,8 +22,3 @@ echo "schema ok"
 echo "== deploy worker =="
 cd "$ROOT/worker"
 wr-editio deploy
-
-# No public endpoint (workers_dev = false): verify the old URL is closed.
-echo "== public URL closed =="
-code=$(curl -s -o /dev/null -w '%{http_code}' https://editio-api.editio.workers.dev/health || true)
-echo "editio-api.editio.workers.dev -> $code (expected 404)"

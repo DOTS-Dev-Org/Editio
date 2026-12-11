@@ -4,8 +4,8 @@
  *   node ingest/src/eval.mjs [--k 3] [--api URL]
  */
 const K = Number(getArg("k", 5));
-// Default API = local `cd worker && npx wrangler dev` (remote D1 binding): the
-// Worker has no public URL any more, so these dev checks run against a local dev server.
+// Default API = local `cd worker && npx wrangler dev` (remote D1 binding);
+// pass --api https://editio-api.editio.workers.dev for the public API.
 const API = (getArg("api", process.env.EDITIO_API ?? "http://localhost:8787")).replace(/\/+$/, "");
 
 const CASES = [
