@@ -77,6 +77,15 @@ if (!dry && (!CF_TOKEN || !CF_ACCOUNT)) {
   process.exit(2);
 }
 
+// Stale-plan from check-stale.mjs (same CI job/run): skips duplicate
+// registry + ref resolution per library. Ignored when older than 1h, so a
+// leftover file from a manual run days ago can never steer ref selection.
+let stalePlan = {};
+try {
+  const _plan = JSON.parse(readFileSync(process.env.EDITIO_STALE_PLAN || join(root, ".editio-stale-plan.json"), "utf8"));
+  if (Date.now() - Date.parse(_plan.generated_at ?? "") < 3600e3) stalePlan = _plan.libs ?? {};
+} catch {}
+
 const pusher = makePusher({ append });
 
 // Per-library accumulated-chunk cap, enforced during parsing (before the
@@ -151,7 +160,7 @@ async function ingestCrawl(src) {
   if (src.crawl.type === "pkggo-std" && explicitVersion) {
     throw new Error(`--version is not supported for pkggo-std crawl ${src.id} (pkg.go.dev/std is not version-pinned)`);
   }
-  const ver = await resolveVersion(src.versionSource);
+  const ver = stalePlan[src.id] ? { version: stalePlan[src.id].version } : await resolveVersion(src.versionSource);
   const pinned = explicitVersion ?? (ver.version && ver.version !== "latest" ? ver.version : null);
   const { label: version, pages } = await collectCrawlPages(src.crawl, { version: pinned });
   const limit = Math.min(maxFiles, src.maxFiles ?? maxFiles);
@@ -212,12 +221,17 @@ async function ingestOne(src) {
     }
   }
   const t0 = Date.now();
-  const ver = explicitVersion ? { version: explicitVersion, ref: null } : await resolveVersion(src.versionSource);
+  const ver = explicitVersion
+    ? { version: explicitVersion, ref: null }
+    : stalePlan[src.id]
+      ? { version: stalePlan[src.id].version, ref: stalePlan[src.id].ref ?? null }
+      : await resolveVersion(src.versionSource);
   const registryVersion = ver.version ?? "latest";
   // Only trust a github-tags ref when the tag lives in the docs repo itself.
   const sameRepoRef =
     ver.ref && src.versionSource?.package?.toLowerCase() === src.repo?.toLowerCase() ? ver.ref : null;
-  const plan = await resolveDocsRef({
+  const cachedPlan = !explicitVersion && stalePlan[src.id]?.plan ? stalePlan[src.id].plan : null;
+  const plan = cachedPlan ?? await resolveDocsRef({
     repo: src.repo,
     docsRef: src.docsRef,
     version: registryVersion,

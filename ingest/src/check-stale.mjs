@@ -18,7 +18,7 @@
  * A library that cannot be checked is reported stale: re-ingesting is the
  * safe failure mode, a skipped check silently freezes the index.
  */
-import { readFileSync, appendFileSync } from "node:fs";
+import { readFileSync, appendFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveVersion } from "./versions.mjs";
@@ -83,26 +83,26 @@ const indexedAtById = new Map();
 async function staleReason(src) {
   const row = await indexedRow(src);
   indexedAtById.set(src.id, row?.indexed_at ?? null);
-  if (!row) return "not indexed";
+  if (!row) return { reason: "not indexed", entry: null };
   // A ready version with zero chunks is a poisoned publish (bad ref/tag):
   // always re-ingest regardless of version/HEAD comparisons below.
-  if (!row.chunk_count) return `indexed version ${row.version} has 0 chunks`;
+  if (!row.chunk_count) return { reason: `indexed version ${row.version} has 0 chunks`, entry: null };
 
   if (src.docc) {
     const ageDays = (Date.now() - new Date(row.indexed_at).getTime()) / 86_400_000;
-    return ageDays > MAX_AGE_DAYS ? `docc snapshot ${Math.floor(ageDays)}d old` : null;
+    return { reason: ageDays > MAX_AGE_DAYS ? `docc snapshot ${Math.floor(ageDays)}d old` : null, entry: null };
   }
 
   if (src.crawl) {
     if (src.crawl.type === "pkggo-std") {
       // pkg.go.dev/std has no version pin: refresh the snapshot weekly.
       const ageDays = (Date.now() - new Date(row.indexed_at).getTime()) / 86_400_000;
-      return ageDays > MAX_AGE_DAYS ? `pkg.go.dev/std snapshot ${Math.floor(ageDays)}d old` : null;
+      return { reason: ageDays > MAX_AGE_DAYS ? `pkg.go.dev/std snapshot ${Math.floor(ageDays)}d old` : null, entry: null };
     }
     if (src.crawl.type === "docsrs") {
       const ver = await resolveVersion(src.versionSource);
       const latest = ver.version ?? "latest";
-      return row.version === latest ? null : `${row.version} -> ${latest}`;
+      return { reason: row.version === latest ? null : `${row.version} -> ${latest}`, entry: { version: latest } };
     }
   }
 
@@ -117,29 +117,32 @@ async function staleReason(src) {
     versionRef: sameRepoRef,
   });
 
+  const entry = { version: registryVersion, ref: ver.ref ?? null, plan: { ref: plan.ref, kind: plan.kind, commit: plan.commit ?? null } };
   if (plan.kind === "tag") {
-    return row.version === registryVersion ? null : `${row.version} -> ${registryVersion}`;
+    return { reason: row.version === registryVersion ? null : `${row.version} -> ${registryVersion}`, entry };
   }
-  if (plan.commit && row.source_commit === plan.commit) return null;
+  if (plan.commit && row.source_commit === plan.commit) return { reason: null, entry };
   // ponytail: non-tag plans are snapshots of a moving HEAD/branch. Within the
   // 7-day window, defer re-ingest (batched weekly per library) instead of
   // chasing every upstream commit; tag plans above still refresh immediately.
   const ageDays = (Date.now() - new Date(row.indexed_at).getTime()) / 86_400_000;
-  if (plan.commit && ageDays <= MAX_AGE_DAYS) return null;
-  return `HEAD moved (${String(row.source_commit ?? "?").slice(0, 8)} -> ${String(plan.commit ?? "?").slice(0, 8)}, indexed ${Math.floor(ageDays)}d ago)`;
+  if (plan.commit && ageDays <= MAX_AGE_DAYS) return { reason: null, entry };
+  return { reason: `HEAD moved (${String(row.source_commit ?? "?").slice(0, 8)} -> ${String(plan.commit ?? "?").slice(0, 8)}, indexed ${Math.floor(ageDays)}d ago)`, entry };
 }
 
 const stale = [];
+const planMap = {};
 let cursor = 0;
 async function worker() {
   while (cursor < sources.length) {
     const src = sources[cursor++];
-    let reason;
+    let reason = null, entry = null;
     try {
-      reason = await staleReason(src);
+      ({ reason, entry } = await staleReason(src));
     } catch (e) {
       reason = `check failed (${String(e?.message ?? e).split("\n")[0]}), re-ingest to be safe`;
     }
+    if (entry) planMap[src.id] = entry;
     if (reason) {
       stale.push(src.id);
       console.log(`STALE ${src.id}  ${reason}`);
@@ -153,6 +156,18 @@ await Promise.all(Array.from({ length: CONCURRENCY }, worker));
 // libraries are stale than one run ingests, the longest-behind go first and
 // the rest are picked up by the next run.
 stale.sort((a, b) => String(indexedAtById.get(a) ?? "").localeCompare(String(indexedAtById.get(b) ?? "")));
+
+// Pass resolved versions/plans to run.mjs (same CI job) so ingest does not
+// re-resolve every registry upstream minutes after the check. Best-effort:
+// run.mjs ignores missing/stale (>1h) plans and resolves itself.
+try {
+  writeFileSync(
+    process.env.EDITIO_STALE_PLAN || join(root, ".editio-stale-plan.json"),
+    JSON.stringify({ generated_at: new Date().toISOString(), libs: planMap }),
+  );
+} catch (e) {
+  console.log(`(stale plan not written: ${String(e?.message ?? e).split("\n")[0]})`);
+}
 
 const csv = stale.join(",");
 console.log(`STALE_CSV=${csv}`);

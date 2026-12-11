@@ -10,3 +10,4 @@ __pycache__/
 *.pyc
 cdn-dist/
 .claude/
+.editio-stale-plan.json
