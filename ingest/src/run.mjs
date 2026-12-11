@@ -227,6 +227,7 @@ async function ingestOne(src) {
   try {
     const co = await sparseCheckout({ repo: src.repo, docsPath: src.docsPath ?? "", branch: plan.ref });
     dir = co.dir;
+    const tClone = Date.now() - t0;
     // Exact release label only when the cloned ref is the version tag itself.
     // Otherwise this is a docs-HEAD snapshot — say so, never fake the version.
     const version = plan.kind === "tag" ? registryVersion : `snapshot-${co.commit.slice(0, 8)}`;
@@ -260,6 +261,7 @@ async function ingestOne(src) {
       assertChunkCap(chunks, src.repo);
     }
 
+    const tParse = Date.now() - t0 - tClone;
     const bytes = chunks.reduce((n, c) => n + c.content.length, 0);
     // A resolved ref that yields nothing is a wrong tag/path combination,
     // not an empty library. Failing here keeps the previous index intact
@@ -267,7 +269,9 @@ async function ingestOne(src) {
     if (!chunks.length) {
       throw new Error(`zero chunks from ${src.repo}@${plan.ref} (${files.length} files) — refusing to publish empty index`);
     }
+    let tPush = 0;
     if (!dry) {
+      const _tp = Date.now();
       await pusher.pushLibrary({
         library: {
           id: src.id,
@@ -283,10 +287,11 @@ async function ingestOne(src) {
         sourceCommit: co.commit,
         chunks,
       });
+      tPush = Date.now() - _tp;
     } else {
       console.log(`    (dry) ${files.length} files -> ${chunks.length} chunks`);
     }
-    return { ok: true, name: src.name, id: src.id, version, files: files.length, chunks: chunks.length, bytes, ms: Date.now() - t0 };
+    return { ok: true, name: src.name, id: src.id, version, files: files.length, chunks: chunks.length, bytes, ms: Date.now() - t0, phases: { clone: tClone, parse: tParse, push: tPush } };
   } catch (e) {
     return { ok: false, name: src.name, id: src.id, error: String(e?.message ?? e), ms: Date.now() - t0 };
   } finally {
@@ -313,7 +318,8 @@ await new Promise((resolve) => {
         results.push(r);
         const tag = r.ok ? "ok  " : "FAIL";
         const detail = r.ok
-          ? `${r.files} files, ${r.chunks} chunks, ${(r.bytes / 1024).toFixed(0)} KB, ${(r.ms / 1000).toFixed(1)}s`
+          ? `${r.files} files, ${r.chunks} chunks, ${(r.bytes / 1024).toFixed(0)} KB, ${(r.ms / 1000).toFixed(1)}s` +
+            (r.phases ? ` [clone ${(r.phases.clone / 1000).toFixed(1)}s parse ${(r.phases.parse / 1000).toFixed(1)}s push ${(r.phases.push / 1000).toFixed(1)}s]` : "")
           : r.error;
         console.log(`[${String(done).padStart(2)}/${picked.length}] ${tag} ${r.name.padEnd(22)} ${String(r.version ?? "").padEnd(10)} ${detail}`);
         next();

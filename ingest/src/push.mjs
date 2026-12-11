@@ -5,10 +5,11 @@
  */
 import { d1Batch, d1All, assertWriteBudget, releaseWriteBudget } from "./d1.mjs";
 
-// ponytail: 40 stays — it was the earlier size; 40-chunk batches kept 93
-// libraries inside the daily D1 write quota, while larger batches have not
-// been measured against the quota. Raise only after measuring.
-const BATCH = 40;
+// Measured 2026-12-11 (Vue docs, 933 chunks): batch 40 push 9.5s (24 calls),
+// 200 -> 3.4s (5 calls, ~331KB payload), 400 -> 2.7s. Default 200: most of
+// the gain, moderate payload. The write quota counts rows, batch-size
+// independent (40M/mo guard in d1.mjs). EDITIO_PUSH_BATCH overrides.
+const BATCH = Math.max(1, Number(process.env.EDITIO_PUSH_BATCH || 200));
 // Measured: a chunk insert writes 3 rows (table + index + FTS); replacing a
 // library also deletes its old chunks (~3 rows each). Used for the budget check.
 const ROWS_PER_CHUNK = 6;

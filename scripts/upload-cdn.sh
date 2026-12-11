@@ -32,15 +32,17 @@ else
   WR=(npx wrangler@4.173.0)
 fi
 
-# Catalog-driven: dist may hold stale packs from older naming schemes;
-# uploading those only litters the bucket with unreachable orphans.
+# Catalog-driven + changed-only: upload a pack only when its sha256 differs
+# from the live catalog (unchanged packs are already in R2). Any fetch/parse
+# failure falls back to uploading everything. Catalog/stats/sig below still
+# upload unconditionally, packs first so clients never see dangling pointers.
 while IFS= read -r f; do
   [ -n "$f" ] || continue
   "${WR[@]}" r2 object put "$BUCKET/$f" --file "$DIST/$f" --remote -y \
     --content-type application/gzip \
     --cache-control "public, max-age=31536000, immutable" >/dev/null
   echo "uploaded $f"
-done < <(node -e 'const c=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); for (const l of c.libraries) if (l.pack) console.log(l.pack)' "$DIST/catalog.json")
+done < <(node -e '(async()=>{const fs=require("fs"),crypto=require("crypto"),path=require("path");const dist=process.argv[1];const base=(process.argv[2]||"https://editiocdn.dots.net.tr").replace(/\/+$/,"");const cat=JSON.parse(fs.readFileSync(path.join(dist,"catalog.json"),"utf8"));const packs=(cat.libraries||[]).filter(l=>l.pack).map(l=>l.pack);const live={};try{const r=await fetch(base+"/catalog.json");if(r.ok){const lc=await r.json();for(const l of lc.libraries||[])if(l.pack)live[l.pack]=l.pack_sha256||"";}}catch{}const changed=[];for(const p of packs){const h=crypto.createHash("sha256").update(fs.readFileSync(path.join(dist,p))).digest("hex");if(live[p]!==h)changed.push(p);}console.error("changed-only: "+changed.length+"/"+packs.length+" packs");for(const p of changed)console.log(p);})().catch(e=>{console.error("changed-only check failed, uploading all: "+e.message);const c=JSON.parse(require("fs").readFileSync(process.argv[1]+"/catalog.json","utf8"));for(const l of c.libraries)if(l.pack)console.log(l.pack);});' "$DIST" "${EDITIO_CDN:-https://editiocdn.dots.net.tr}")
 
 # WAF allowlist (new ∪ live packs) before the catalog that points at them.
 node scripts/cdn-guard.mjs --dist "$DIST"
