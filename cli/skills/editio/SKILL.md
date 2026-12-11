@@ -1,6 +1,6 @@
 ---
 name: editio
-description: Docs for the exact library version a project uses (135 libraries: React, Next.js, Tailwind, FastAPI, Django, Stripe, ...). Use BEFORE writing or editing any code that imports a library or framework, even a small file or an API you think you know, because APIs change between versions; also for library API, config, migration and error questions.
+description: Docs for the exact library version a project uses (135 libraries such as React, Next.js, Tailwind, FastAPI, Django, Stripe). Use BEFORE writing or editing any code that imports a library or framework, even a small file or an API you think you know, because APIs change between versions; also for library API, config, migration and error questions.
 ---
 
 # editio
