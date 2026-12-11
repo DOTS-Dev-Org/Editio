@@ -60,8 +60,13 @@ npm i -g @dots_software/editio            # npm (recommended)
 # npm pack && npm i -g ./dots_software-editio-1.0.0.tgz  # tarball from a checkout
 # npm link                                  # development (from the repo root)
 
-editio setup                        # installs the skill + scripts for claude/opencode/cursor/agents
+editio setup                        # installs the skill + scripts for claude/opencode/agents (global)
+editio setup --target cursor        # Cursor: writes .cursor/rules/editio.mdc in the current project
+editio uninstall                    # removes installed skills, ~/.editio config + CDN cache
 ```
+
+Requires Node 18+ (installer) and Python 3.8+ (`python3`/`python`, skill script);
+`setup` warns if Python is missing.
 
 `npm i -g ...` → `editio setup`. Data queries go through the installed
 skill's scripts, not the CLI.
@@ -75,8 +80,8 @@ python3 ~/.claude/skills/editio/scripts/editio_search.py docs "/vercel/next.js" 
 python3 ~/.claude/skills/editio/scripts/editio_search.py versions "/vercel/next.js"
 ```
 
-After `editio setup`, for a library question the agent calls `resolve` first,
-then `docs`. Skill text: [`cli/skills/editio/SKILL.md`](cli/skills/editio/SKILL.md).
+After `editio setup`, for a library question the agent calls `docs` directly
+(library id or unambiguous name); `resolve` only on `library_not_found` or ambiguity. Skill text: [`cli/skills/editio/SKILL.md`](cli/skills/editio/SKILL.md).
 
 ## Skill output
 

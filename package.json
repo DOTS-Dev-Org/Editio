@@ -1,7 +1,7 @@
 {
   "name": "@dots_software/editio",
   "version": "1.0.0",
-  "description": "Editio — version-aware documentation service: Worker + D1 FTS5 index + CLI + agent skill",
+  "description": "Editio — version-aware library docs for coding agents: installer CLI + agent skill (CDN packs, local search)",
   "type": "module",
   "bin": { "editio": "cli/bin/editio.mjs" },
   "files": ["cli/bin", "cli/skills", "!cli/skills/**/__pycache__/**"],

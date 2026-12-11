@@ -58,8 +58,13 @@ npm i -g @dots_software/editio            # npm (önerilen)
 # npm pack && npm i -g ./dots_software-editio-1.0.0.tgz  # checkout'tan tarball
 # npm link                                  # geliştirme (repo kökünden)
 
-editio setup                        # skill'i + scriptleri claude/opencode/cursor/agents'e kurar
+editio setup                        # skill'i + scriptleri claude/opencode/agents'e kurar (global)
+editio setup --target cursor        # Cursor: bulunulan projeye .cursor/rules/editio.mdc yazar
+editio uninstall                    # kurulu skill'leri, ~/.editio config + CDN önbelleğini siler
 ```
+
+Gereksinim: Node 18+ (kurulum) ve Python 3.8+ (`python3`/`python`, skill script'i);
+Python yoksa `setup` uyarır.
 
 `npm i -g ...` → `editio setup`. Veri sorguları CLI'dan değil, kurulan skill'in
 scriptlerinden gider.
@@ -72,8 +77,8 @@ python3 ~/.claude/skills/editio/scripts/editio_search.py docs "/vercel/next.js" 
 python3 ~/.claude/skills/editio/scripts/editio_search.py versions "/vercel/next.js"
 ```
 
-`editio setup` sonrası ajan, kütüphane sorusunda önce `resolve`, sonra
-`docs` çağırır. Skill metni: [`cli/skills/editio/SKILL.md`](cli/skills/editio/SKILL.md).
+`editio setup` sonrası ajan, kütüphane sorusunda doğrudan `docs` çağırır
+(kütüphane id'si veya net ad); `resolve` yalnızca `library_not_found` ya da belirsizlikte. Skill metni: [`cli/skills/editio/SKILL.md`](cli/skills/editio/SKILL.md).
 
 ## Skill çıktısı
 
