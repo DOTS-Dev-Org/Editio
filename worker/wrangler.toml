@@ -1,11 +1,12 @@
 name = "editio-api"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
-# No public URL: the Worker runs only its daily cron (D1 maintenance). Every
-# request to a public Worker URL is billed even when rejected, so there is none.
-# Ingest writes D1 over the Cloudflare REST API (ingest/src/d1.mjs); clients
-# read the static CDN. Local dev: `npx wrangler dev` (remote D1 binding below).
-workers_dev = false
+# Public read API on workers.dev (/v1/search|docs|versions|libraries|stats)
+# for HTTP/MCP clients without a local skill install; 200s are edge-cached
+# for a day (src/index.ts json()), bounding D1 read quota use. The skill
+# searches static CDN packs instead (zero D1 reads). Ingest writes D1 over
+# the Cloudflare REST API (ingest/src/d1.mjs). Local dev: `npx wrangler dev`.
+workers_dev = true
 preview_urls = false
 
 [observability]
