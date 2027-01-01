@@ -50,8 +50,17 @@ export function buildExpression(paths) {
       throw new Error(`refusing unsafe path in allowlist: ${JSON.stringify(p)}`);
     }
   }
-  const set = all.map((p) => `"${p}"`).join(" ");
-  return `(http.host eq "${HOST}" and not (http.request.method eq "GET" and http.request.uri.query eq "" and http.request.uri.path in {${set}}))`;
+  // Packs are matched by their 10-char hash, not the full path: one publish can
+  // rename every pack, and new ∪ live full paths did not fit (213 packs were
+  // 5090 chars, which blocked every publish from 2026-12-18). Length, prefix
+  // and suffix checks keep the match exact.
+  const P = "http.request.uri.path";
+  const fixed = all.filter((p) => !SAFE_PATH.test(p)).map((p) => `"${p}"`).join(" ");
+  const packs = all.filter((p) => SAFE_PATH.test(p)).map((p) => `"${p.slice(7, 17)}"`).join(" ");
+  const packRule = packs
+    ? ` or (len(${P}) eq 20 and starts_with(${P}, "/packs/") and ends_with(${P}, ".gz") and substring(${P}, 7, 17) in {${packs}})`
+    : "";
+  return `(http.host eq "${HOST}" and not (http.request.method eq "GET" and http.request.uri.query eq "" and (${P} in {${fixed}}${packRule})))`;
 }
 
 async function cf(path, init = {}) {

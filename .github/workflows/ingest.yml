@@ -99,7 +99,10 @@ jobs:
         if: steps.check.outputs.count != '0'
         run: node ingest/src/run.mjs --only "${{ steps.check.outputs.stale }}" --limit "$INGEST_LIMIT" --max-files 250 --concurrency 4
 
+      # Must also run after a partly failed ingest: when this step is skipped its
+      # output is empty and both publish steps below are skipped with it.
       - id: cdnsecrets
+        if: ${{ !cancelled() }}
         env:
           MIVO_CF_API_TOKEN: ${{ secrets.MIVO_CF_API_TOKEN }}
           EDITIO_CATALOG_SIGNING_KEY: ${{ secrets.EDITIO_CATALOG_SIGNING_KEY }}

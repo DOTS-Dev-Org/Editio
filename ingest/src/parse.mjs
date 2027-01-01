@@ -694,7 +694,7 @@ export function parseDocument({ text, relPath, docsPath, repo, libraryId, versio
     : `https://github.com/${repo}/blob/HEAD/${relPath}`;
 
   const out = [];
-  const anchors = new Map();
+  const used = new Set();
   for (const s of sections) {
     if (out.length >= MAX_SECTIONS_PER_DOC) break;
     const body = clean(s.body);
@@ -704,11 +704,13 @@ export function parseDocument({ text, relPath, docsPath, repo, libraryId, versio
     const kind = fenced >= 2 && body.length < 4000 ? "code" : "prose";
     // Repeated headings ("Example", "Usage") on one page would collide on
     // (page, anchor) and the admin ingest drops duplicate keys. Suffix the
-    // second and later anchors so every section keeps its own chunk.
+    // second and later anchors so every section keeps its own chunk. Check the
+    // suffixed name too: "Usage", "Usage", "Usage 2" would otherwise both end
+    // up as `usage-2` (this blocked every Redux Toolkit ingest).
     const base = slugify(s.title);
-    const seen = (anchors.get(base) ?? 0) + 1;
-    anchors.set(base, seen);
-    const anchor = seen === 1 ? base : `${base || "section"}-${seen}`;
+    let anchor = base;
+    for (let n = 2; used.has(anchor || "section"); n++) anchor = `${base || "section"}-${n}`;
+    used.add(anchor || "section");
     out.push({
       key: `${libraryId}@${version}:${page}#${anchor || "section"}`,
       title: cleanTextField(s.title).slice(0, 200),

@@ -25,4 +25,5 @@
 node --check cli/bin/editio.mjs ingest/src/*.mjs scripts/*.mjs
 python3 -m py_compile cli/skills/editio/scripts/editio_search.py
 python3 -m json.tool docs-sources.json >/dev/null
+node scripts/test-pipeline.mjs
 ```

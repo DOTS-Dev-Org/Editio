@@ -72,6 +72,7 @@ for (const rows of rowsById.values()) {
       })[0]
     : rows[0]; // ORDER BY indexed_at DESC above
   rows.current = current;
+  rows.snapshot = rows.find((r) => !semverKey(r.version)) ?? null; // newest first
 }
 
 async function indexedRow(src) {
@@ -81,7 +82,7 @@ async function indexedRow(src) {
 const indexedAtById = new Map();
 
 async function staleReason(src) {
-  const row = await indexedRow(src);
+  let row = await indexedRow(src);
   indexedAtById.set(src.id, row?.indexed_at ?? null);
   if (!row) return { reason: "not indexed", entry: null };
   // A ready version with zero chunks is a poisoned publish (bad ref/tag):
@@ -121,6 +122,9 @@ async function staleReason(src) {
   if (plan.kind === "tag") {
     return { reason: row.version === registryVersion ? null : `${row.version} -> ${registryVersion}`, entry };
   }
+  // Without a tag, ingest writes a snapshot: compare with that one. An older
+  // tagged version would look stale forever and be re-ingested every day.
+  row = rowsById.get(src.id)?.snapshot ?? row;
   if (plan.commit && row.source_commit === plan.commit) return { reason: null, entry };
   // ponytail: non-tag plans are snapshots of a moving HEAD/branch. Within the
   // 7-day window, defer re-ingest (batched weekly per library) instead of

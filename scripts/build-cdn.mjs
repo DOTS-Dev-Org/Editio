@@ -17,52 +17,28 @@
  * --seed-from-cdn (used by the daily GitHub Actions refresh): download the
  * currently published packs into OUT first, so unchanged libraries are
  * skipped and only libraries whose version changed since the last publish
- * are re-exported from D1 (pack filenames embed the version).
+ * are re-exported from D1 (pack filenames embed version + ingest identity).
  * EDITIO_CF_API_TOKEN / EDITIO_CF_ACCOUNT_ID are accepted as aliases for
  * CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID (same names as CI secrets).
  * Catalog signing: EDITIO_CATALOG_SIGNING_KEY (PEM, CI secret) or
  * EDITIO_CATALOG_SIGNING_KEY_FILE or ~/.editio/catalog-signing-key.pem;
  * without a key the build refuses to publish an unsigned catalog.
  */
-import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { createHash, createSign } from "node:crypto";
-import { promisify } from "node:util";
 import { resolveVersion } from "../ingest/src/versions.mjs";
+import { d1All as d1 } from "../ingest/src/d1.mjs";
 
-const execFileP = promisify(execFile);
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const OUT = args.includes("--out") ? args[args.indexOf("--out") + 1] : join(ROOT, "cdn-dist");
 const FORCE = args.includes("--force");
 const SEED = args.includes("--seed-from-cdn");
 const CDN_BASE = (process.env.EDITIO_CDN || "https://editiocdn.dots.net.tr").replace(/\/+$/, "");
-
-function sqlLit(s) {
-  return `'${String(s).replace(/'/g, "''")}'`;
-}
-
-async function d1(sql) {
-  // Pinned exact (sync worker/package-lock.json): this runs in CI with CF tokens in env.
-  const [bin, prefix] = process.env.WRANGLER ? [process.env.WRANGLER, []] : ["npx", ["wrangler@4.173.0"]];
-  const env = { ...process.env };
-  // The wrangler subprocess never needs the catalog signing key.
-  delete env.EDITIO_CATALOG_SIGNING_KEY;
-  delete env.EDITIO_CATALOG_SIGNING_KEY_FILE;
-  if (!env.CLOUDFLARE_API_TOKEN && env.EDITIO_CF_API_TOKEN) env.CLOUDFLARE_API_TOKEN = env.EDITIO_CF_API_TOKEN;
-  if (!env.CLOUDFLARE_ACCOUNT_ID && env.EDITIO_CF_ACCOUNT_ID) env.CLOUDFLARE_ACCOUNT_ID = env.EDITIO_CF_ACCOUNT_ID;
-  const { stdout } = await execFileP(
-    bin,
-    [...prefix, "d1", "execute", "DB", "-c", join(ROOT, "worker/wrangler.toml"), "--remote", "--json", `--command=${sql}`],
-    { cwd: ROOT, maxBuffer: 256 * 1024 * 1024, env },
-  );
-  const parsed = JSON.parse(stdout);
-  return parsed[0]?.results ?? [];
-}
 
 function parseVersion(v) {
   const m = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-+](.*))?$/.exec(String(v).trim());
@@ -86,12 +62,14 @@ function cmpVersion(a, b) {
 
 // Short, deterministic pack name: the WAF allowlist (scripts/cdn-guard.mjs)
 // lists every pack path in one Free-plan rule capped at 4096 chars, so names
-// must stay short (~23 chars per entry -> ~170 packs). Same id+version -> same
-// name, so --seed-from-cdn and immutable edge caching keep working.
+// must stay short. Packs are cached as immutable, so the name must change
+// whenever the bytes do: callers hash every field packMatchesD1 compares, not
+// just the version. (Re-ingesting Ollama under an unchanged version overwrote
+// its live pack and every client then failed the catalog's sha256 check.)
 // ponytail: 40-bit prefix, collision-free in practice for hundreds of packs;
 // upgrade path: Pro plan (20 rules) or longer prefix split across rules.
-export function slugFor(libraryId, version) {
-  return `${createHash("sha256").update(`${libraryId}\n${version}`).digest("hex").slice(0, 10)}.gz`;
+export function slugFor(libraryId, identity) {
+  return `${createHash("sha256").update(`${libraryId}\n${identity}`).digest("hex").slice(0, 10)}.gz`;
 }
 
 const MAX_FETCH_BYTES = 64 * 1024 * 1024;
@@ -197,6 +175,20 @@ function packMatchesD1(buf, lib, countMap) {
   return true;
 }
 
+// Clients rank any numbered version above a snapshot. When the docs repo stops
+// tagging releases, new docs arrive as snapshots while the last tagged version
+// stays behind (Radix UI served 1.8.1 docs for 1.10.1). Leave such a superseded
+// version of the current major out of the pack; D1 keeps it.
+export function servedVersions(versions, upstream) {
+  const up = parseVersion(upstream ?? "");
+  const snap = versions.filter((v) => !parseVersion(v.version)).map((v) => v.indexed_at ?? "").sort().at(-1);
+  if (!up || !snap) return versions;
+  return versions.filter((v) => {
+    const p = parseVersion(v.version);
+    return !p || p.major !== up.major || cmpVersion(v.version, upstream) >= 0 || (v.indexed_at ?? "") > snap;
+  });
+}
+
 async function main() {
   const signingKey = loadCatalogSigningKey();
   if (!signingKey) {
@@ -286,8 +278,17 @@ async function main() {
   }
   console.log(`upstream resolve: ${withSource.length} fetched, ${cachedCount} cached, ${Date.now() - resolveT0}ms`);
 
+  // Actual chunk counts per version: part of the pack name, and the reference
+  // packMatchesD1 compares seeded/pre-existing packs against.
+  const counts = new Map(
+    (await d1(`SELECT library_id, version, COUNT(*) AS n FROM chunks GROUP BY library_id, version`)).map((r) => [
+      `${r.library_id}\n${r.version}`,
+      Number(r.n),
+    ]),
+  );
+
   const catalogLibs = libraries.map((l) => {
-    const vers = verMap.get(l.id) ?? [];
+    const vers = servedVersions(verMap.get(l.id) ?? [], upstreamMap.get(l.id)?.version);
     const latest = vers[0] ?? null;
     return {
       ...l,
@@ -296,25 +297,16 @@ async function main() {
       aliases: aliasMap.get(l.id) ?? [],
       ...(pkgMap.get(l.id) ?? {}),
       ...(upstreamMap.has(l.id) ? { upstream_version: upstreamMap.get(l.id).version, upstream_checked_at: upstreamMap.get(l.id).at } : {}),
-      // One pack per library (WAF allowlist is per-file, ~170 files max):
-      // the filename hash covers the whole retained version set, so adding
-      // or dropping a version yields a new immutable pack name.
-      pack: latest ? `packs/${slugFor(l.id, vers.map((v) => v.version).join(","))}` : null,
+      // One pack per library (WAF allowlist is ~280 packs max, new + live):
+      // the filename hash covers the whole retained version set, so adding,
+      // dropping or re-ingesting a version yields a new immutable pack name.
+      pack: latest
+        ? `packs/${slugFor(l.id, vers.map((v) => [v.version, v.indexed_at, v.source_commit, counts.get(`${l.id}\n${v.version}`)].join("@")).join(","))}`
+        : null,
     };
   });
 
   const targets = catalogLibs.filter((l) => l.pack);
-
-  // Actual chunk counts per version (one grouped scan, fetched lazily):
-  // the reference packMatchesD1 compares seeded/pre-existing packs against.
-  let countMapCache = null;
-  async function countMap() {
-    if (!countMapCache) {
-      const rows = await d1(`SELECT library_id, version, COUNT(*) AS n FROM chunks GROUP BY library_id, version`);
-      countMapCache = new Map(rows.map((r) => [`${r.library_id}\n${r.version}`, Number(r.n)]));
-    }
-    return countMapCache;
-  }
 
   if (SEED) {
     // Seed by id+version from the live catalog (not by guessing our own pack
@@ -331,7 +323,6 @@ async function main() {
           { pack: l.pack, sha256: l.pack_sha256 || null },
         ]),
     );
-    const counts = await countMap();
     let seeded = 0;
     for (let i = 0; i < targets.length; i += 8) {
       await Promise.all(
@@ -373,7 +364,7 @@ async function main() {
         if (existsSync(file) && !FORCE) {
           // Resumable skip only for a pack that still matches current D1;
           // anything else (corrupt, tampered, stale) is rebuilt below.
-          if (packMatchesD1(readFileSync(file), lib, await countMap())) {
+          if (packMatchesD1(readFileSync(file), lib, counts)) {
             done++;
             return;
           }
@@ -386,7 +377,8 @@ async function main() {
         let totalSections = 0;
         for (const v of lib.versions) {
           const rows = await d1(
-            `SELECT key, title, heading_path, page, anchor, lang, kind, source_url, content FROM chunks WHERE library_id=${sqlLit(lib.id)} AND version=${sqlLit(v.version)} ORDER BY id`,
+            `SELECT key, title, heading_path, page, anchor, lang, kind, source_url, content FROM chunks WHERE library_id=? AND version=? ORDER BY id`,
+            [lib.id, v.version],
           );
           if (!rows.length) {
             throw new Error(`refusing to publish: ${lib.id}@${v.version} returned zero chunk rows`);
